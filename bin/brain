@@ -1,4 +1,5 @@
 #!/bin/sh
 # brain sync | search "запрос" | show ID | status | summarize | mcp
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
-PATH="$DIR/bin:$PATH" PYTHONPATH="$DIR${PYTHONPATH:+:$PYTHONPATH}" exec /usr/bin/python3 -m brain.cli "$@"
+# Папка этой установки идёт раньше текущей, где может лежать другая копия brain.
+PATH="$DIR/bin:$PATH" exec /usr/bin/python3 -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from brain.cli import main; sys.exit(main())' "$DIR" "$@"
