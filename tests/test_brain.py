@@ -999,6 +999,20 @@ class SummarizeTests(unittest.TestCase):
         conn = db.connect(cfg["db_path"])
         self.assertIsNone(summarize.summarize_pending(conn, cfg, log=lambda *_: None))
 
+    def test_migrated_archive_respects_summarize_flag(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cfg = make_cfg(Path(folder))
+            cfg["sources"]["legacy"] = {"summarize": False}
+            conn = db.connect(cfg["db_path"])
+            try:
+                db.upsert(conn, Record("legacy", "archive", "Архив", "Текст архива", "2026-10-20T00:00:00Z"))
+                db.upsert(conn, Record("codex", "dialog", "Диалог", "Рабочий текст", "2026-10-21T00:00:00Z"))
+                self.assertEqual(summarize.skip_disabled(conn, cfg), 1)
+                self.assertEqual(summarize.pending_count(conn), 1)
+                self.assertEqual(search_mod.search(conn, "архива")[0]["source"], "legacy")
+            finally:
+                conn.close()
+
     def test_status_file_tracks_progress(self):
         server = http.server.HTTPServer(("127.0.0.1", 0), FakeLLM)
         threading.Thread(target=server.serve_forever, daemon=True).start()

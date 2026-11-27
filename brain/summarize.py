@@ -186,8 +186,8 @@ def skip_short(conn: sqlite3.Connection, min_chars: int) -> int:
 def skip_disabled(conn: sqlite3.Connection, cfg: dict) -> int:
     """Источники с summarize: false модели не отдаём (например, ящик, который решили не пересказывать).
     Секцию настроек ищем по коннектору: у ChatGPT ключ записей «chatgpt», а ключ настроек «chatgpt_export»."""
-    sources = [c.source for c in connectors.ALL.values()
-               if cfg["sources"].get(c.name, {}).get("summarize") is False]
+    sources = [item["source"] for item in connectors.registry(include_migrated=True)
+               if cfg["sources"].get(item["connector"], {}).get("summarize") is False]
     if not sources:
         return 0
     marks = ", ".join("?" * len(sources))

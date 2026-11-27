@@ -6,6 +6,7 @@
     "use_env_key": false
   },
   "sources": {
+    "legacy": {"summarize": false},
     "claude_code": {"enabled": false},
     "codex": {"enabled": true},
     "kimi": {"enabled": false},
