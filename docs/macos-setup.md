@@ -22,6 +22,8 @@ bin/brain dashboard --open
 ```
 
 Локальный шаблон включает Codex и загрузку ZIP-экспортов ChatGPT из `inbox/`.
+Экспорт в `inbox/` добавляет переписку ChatGPT как источник. Веб-чат ChatGPT и локальный
+клиент Codex имеют отдельные настройки подключения MCP.
 Укажите нужные источники в `config.json`. Для обновления одного README поставьте
 `sources.github.enabled` в `true` и задайте `sources.github.public_readme_repo` как
 `owner/repo` публичного репозитория с веткой `main`. При значении `null` GitHub использует
@@ -66,6 +68,11 @@ menubar/build.sh
 codex mcp add second_brain -- "$HOME/brain/bin/brain" mcp
 claude mcp add --transport stdio --scope user second_brain -- "$HOME/brain/bin/brain" mcp
 ```
+
+Для карточек можно выбрать локальный Ollama через штатную настройку модели.
+Проверьте выбранную модель на отдельной базе и укажите разрешённые источники
+пересказа в `config.json`. Для импортированного архива действует
+`sources.legacy.summarize: false` по умолчанию.
 
 ## Резервная копия и проверка восстановления
 

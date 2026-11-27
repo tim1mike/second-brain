@@ -41,6 +41,7 @@ DEFAULTS = {
         "recency_weight": 0.35,
     },
     "sources": {
+        "legacy": {"summarize": False},
         "claude_code": {"enabled": True, "roots": ["~/.claude/projects"], "idle_minutes": 30},
         "codex": {"enabled": True, "roots": ["~/.codex/sessions", "~/.codex/archived_sessions"], "idle_minutes": 30},
         "kimi": {
