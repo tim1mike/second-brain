@@ -1602,6 +1602,26 @@ class TelegramTests(unittest.TestCase):
 
 
 class MCPTests(unittest.TestCase):
+    def test_installed_launcher_ignores_another_brain_checkout(self):
+        cfg = self.make_db()
+        with tempfile.TemporaryDirectory() as folder:
+            checkout = Path(folder)
+            (checkout / "brain").mkdir()
+            (checkout / "brain" / "__init__.py").write_text(
+                'raise RuntimeError("wrong checkout")\n', encoding="utf-8"
+            )
+            request = {
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "search", "arguments": {"query": "вебхук", "project": "club-bot"}},
+            }
+            env = dict(os.environ, BRAIN_DB=cfg["db_path"], BRAIN_CONFIG=str(checkout / "none.json"))
+            proc = subprocess.run([str(ROOT / "bin/brain"), "mcp"], cwd=checkout, env=env,
+                                  input=json.dumps(request).encode() + b"\n",
+                                  capture_output=True, check=True, timeout=30)
+        result = json.loads(proc.stdout)["result"]
+        self.assertFalse(result["isError"], result)
+        self.assertIn("Вебхук бота", result["content"][0]["text"])
+
     def test_stdio_roundtrip(self):
         tmp = Path(tempfile.mkdtemp())
         dbp = tmp / "brain.db"
