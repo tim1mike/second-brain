@@ -104,7 +104,7 @@ def collect(conn: sqlite3.Connection, cfg: dict) -> dict:
         })
     sync = {row["source"]: dict(row) for row in conn.execute("SELECT * FROM sync_state")}
     last_sync = st.get("last_sync") or {}
-    meta = connectors.registry()
+    meta = connectors.registry(include_migrated=any(row["source"] == connectors.MIGRATED_SOURCE for row in records))
     return {
         "generated_at": now_iso(),
         "db_path": cfg["db_path"],

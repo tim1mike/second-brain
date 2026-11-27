@@ -13,6 +13,8 @@ Claude и Codex подключены к базе через MCP: ищут по �
 
 ## Команды
 
+[Установка на macOS, обновление, резервное копирование и откат](docs/macos-setup.md).
+
 ```bash
 bin/brain sync                 # забрать новое и пересказать очередь
 bin/brain sync --no-summarize  # только забрать
@@ -24,6 +26,8 @@ bin/brain recent               # что нового за 3 дня, по про�
 bin/brain project              # список проектов; bin/brain project club-landing — карточка проекта
 bin/brain show 42              # запись целиком (длинные — кусками, --offset)
 bin/brain status               # сколько записей, живы ли коннекторы, очередь пересказа
+    bin/brain backup ~/brain-backups/brain.sqlite3  # проверенный снимок
+    bin/brain restore ~/brain-backups/brain.sqlite3 /tmp/recovered-brain/brain.db
 bin/brain summarize --limit 10
 bin/brain mcp                  # MCP-сервер (его запускает Claude сам)
 ```

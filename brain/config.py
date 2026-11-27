@@ -60,6 +60,8 @@ DEFAULTS = {
             "backfill_days": 730,
             # None — `gh auth token`; gh ищем и вне PATH, launchd его не передаёт.
             "token_command": None,
+            # Один публичный README через Git, если токен GitHub API пока не подключён.
+            "public_readme_repo": None,
             "api_base": "https://api.github.com",
             # Шаблоны owner/name, допускается *: ["vladilenm/tbank-*"].
             "exclude_repos": [],

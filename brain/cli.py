@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
+import sqlite3
 import sys
 from typing import List, Optional
 
-from . import config, connectors, context, db, health, projects, render, status, summarize
+from . import backup, config, connectors, context, db, health, projects, render, status, summarize
 from . import search as search_mod
 from . import sync as sync_mod
 from .timeutil import age_days, now_iso
@@ -138,6 +140,17 @@ def cmd_mcp(args, cfg) -> int:
     return 0
 
 
+def cmd_copy_database(args, cfg) -> int:
+    source = getattr(args, "snapshot", None) or Path(cfg["db_path"])
+    try:
+        result = backup.copy_database(source, args.destination)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        print(f"Ошибка копирования базы: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
 def cmd_model(args, cfg) -> int:
     from . import llm_settings
     try:
@@ -206,6 +219,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("mcp", help="запустить MCP-сервер (stdio)")
     s.set_defaults(func=cmd_mcp)
+
+    s = sub.add_parser("backup", help="сделать и проверить резервную копию рабочей базы")
+    s.add_argument("destination", type=Path)
+    s.set_defaults(func=cmd_copy_database)
+
+    s = sub.add_parser("restore", help="восстановить проверенную копию в новый файл")
+    s.add_argument("snapshot", type=Path)
+    s.add_argument("destination", type=Path)
+    s.set_defaults(func=cmd_copy_database)
 
     s = sub.add_parser("model", help="модель пересказа: настройки и список моделей (JSON)")
     s.add_argument("action", choices=("show", "models", "save"))

@@ -28,6 +28,7 @@ INSTRUCTIONS = (
 # Инструменты только читают локальную базу. По этой пометке клиенты (например, Codex)
 # могут не спрашивать разрешения на каждый вызов.
 READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
+SEARCH_SOURCES = [source["source"] for source in connectors.registry(include_migrated=True)]
 
 TOOLS = [
     {
@@ -49,7 +50,7 @@ TOOLS = [
                 "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 8},
                 "source": {
                     "type": "string",
-                    "enum": list(connectors.source_names()),
+                    "enum": SEARCH_SOURCES,
                     "description": "Искать только в одном источнике",
                 },
                 "project": {
@@ -94,7 +95,7 @@ TOOLS = [
                 "project": {"type": "string", "description": "Имя проекта, часть имени или путь"},
                 "source": {
                     "type": "string",
-                    "enum": list(connectors.source_names()),
+                    "enum": SEARCH_SOURCES,
                     "description": "Только один источник",
                 },
             },
@@ -129,7 +130,7 @@ def call_tool(name: str, args: dict, cfg: dict) -> dict:
     if not Path(cfg["db_path"]).expanduser().exists():
         return {"content": [{"type": "text", "text": f"База не найдена: {cfg['db_path']}. Запусти brain sync."}],
                 "isError": True}
-    conn = db.connect(cfg["db_path"])  # новое соединение на вызов — видим свежие данные sync
+    conn = db.connect_readonly(cfg["db_path"])  # новое соединение на вызов — видим свежие данные sync
     try:
         if name == "search":
             extra = {}

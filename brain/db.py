@@ -106,6 +106,13 @@ def connect(path: str) -> sqlite3.Connection:
     return conn
 
 
+def connect_readonly(path: str) -> sqlite3.Connection:
+    uri = Path(path).expanduser().resolve().as_uri()
+    conn = sqlite3.connect(uri + "?mode=ro", uri=True, timeout=30)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
 def content_hash(rec: Record) -> str:
     return hashlib.sha256(f"{rec.title}\0{rec.body}".encode("utf-8")).hexdigest()
 

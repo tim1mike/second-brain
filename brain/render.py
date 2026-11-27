@@ -8,6 +8,8 @@ from . import connectors
 
 
 def source_name(source: str) -> str:
+    if source == connectors.MIGRATED_SOURCE:
+        return connectors.MIGRATED_TITLE
     return connectors.source_names().get(source, source)
 
 

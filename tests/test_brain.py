@@ -260,7 +260,8 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(render.source_name("chatgpt"), "ChatGPT")
         self.assertEqual(render.source_name("неизвестный"), "неизвестный")
         [search_tool] = [t for t in mcp_server.TOOLS if t["name"] == "search"]
-        self.assertEqual(search_tool["inputSchema"]["properties"]["source"]["enum"], list(connectors.source_names()))
+        self.assertEqual(search_tool["inputSchema"]["properties"]["source"]["enum"],
+                         [source["source"] for source in connectors.registry(include_migrated=True)])
         for r in connectors.registry():
             self.assertIn(r["about"], mcp_server.INSTRUCTIONS)
 
@@ -1630,6 +1631,7 @@ class MCPTests(unittest.TestCase):
         self.assertEqual(replies[1]["result"]["protocolVersion"], "2025-06-18")
         self.assertEqual([t["name"] for t in replies[2]["result"]["tools"]], ["search", "get_record", "recent", "project"])
         self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in replies[2]["result"]["tools"]))
+        self.assertIn("legacy", replies[2]["result"]["tools"][0]["inputSchema"]["properties"]["source"]["enum"])
         self.assertIn("Второй мозг", replies[3]["result"]["content"][0]["text"])
         self.assertIn("настроим поиск BM25", replies[4]["result"]["content"][0]["text"])
         self.assertEqual(replies[5]["error"]["code"], -32601)
@@ -1688,6 +1690,23 @@ class MCPTests(unittest.TestCase):
         reply = mcp_server.call_tool("search", {"query": "поиск"}, cfg)
         self.assertTrue(reply["isError"])
         self.assertFalse(Path(cfg["db_path"]).parent.exists())
+
+    def test_mcp_reads_without_reopening_database_for_writes(self):
+        from brain import mcp_server
+        cfg = self.make_db()
+        path = Path(cfg["db_path"])
+        path.chmod(0o640)
+        original = path.read_bytes()
+        reply = mcp_server.call_tool("project", {"name": "club-bot"}, cfg)
+        self.assertFalse(reply["isError"], reply)
+        self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+        self.assertEqual(path.read_bytes(), original)
+        connection = db.connect_readonly(str(path))
+        try:
+            with self.assertRaisesRegex(sqlite3.OperationalError, "readonly"):
+                connection.execute("DELETE FROM records")
+        finally:
+            connection.close()
 
 
 if __name__ == "__main__":

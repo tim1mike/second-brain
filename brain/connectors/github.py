@@ -19,6 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Iterator, List, Optional, Tuple
 
 from ..timeutil import to_iso
@@ -131,6 +132,9 @@ class GitHubConnector(ApiConnector):
         return bool(project) and any(fnmatch.fnmatchcase(project.lower(), p.lower()) for p in patterns)
 
     def fetch(self, cursor: Optional[str]) -> Iterator[Batch]:
+        if repo := self.settings.get("public_readme_repo"):
+            yield self._public_readme(repo, cursor)
+            return
         api = GitHubAPI(self.settings.get("api_base") or "https://api.github.com",
                         read_token(self.settings.get("token_command")))
         login = api.get("/user")["login"]
@@ -146,6 +150,40 @@ class GitHubConnector(ApiConnector):
         yield from self._repos(api, login, pos)
         if failed:
             raise failed
+
+    def _public_readme(self, repo: str, cursor: Optional[str]) -> Batch:
+        """Refresh one public README with Git when account API credentials aren't available."""
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+            raise ValueError("GitHub: public_readme_repo должен иметь вид owner/repo")
+        if self.excludes(repo):
+            return Batch([], "{}")
+        mirror = Path(self.cfg["db_path"]).expanduser().parent / "github-readme.git"
+        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+        git = ["/usr/bin/git", "-c", "credential.helper="]
+        ref = "refs/heads/main"
+
+        def run(*args: str) -> str:
+            command = git + ["--git-dir", str(mirror), *args]
+            return subprocess.run(command, check=True, capture_output=True, env=env,
+                                  timeout=40, encoding="utf-8", errors="replace").stdout
+
+        try:
+            if not mirror.exists():
+                subprocess.run(git + ["init", "--bare", "--quiet", str(mirror)],
+                               check=True, capture_output=True, env=env, timeout=15)
+            run("fetch", "--quiet", "--no-tags", "--depth=1", f"https://github.com/{repo}.git", f"+{ref}:{ref}")
+            head = run("rev-parse", ref).strip()
+            position = json.dumps({"public_readme_repo": repo, "public_readme_head": head})
+            if cursor == position:
+                return Batch([], position)
+            text = run("show", f"{head}:README.md").strip()
+            updated = to_iso(run("show", "-s", "--format=%cI", head).strip())
+        except (OSError, subprocess.SubprocessError):
+            raise Fatal("GitHub: не удалось обновить README публичного репозитория через Git") from None
+        record = Record(self.source, f"readme:{repo}", f"{repo} — README",
+                        f"Репозиторий {repo}\n\n{clip(text)}", updated,
+                        location=f"https://github.com/{repo}/blob/{head}/README.md", project=repo, kind="document")
+        return Batch([record], position)
 
     def _position(self, cursor: Optional[str]) -> dict:
         start = to_iso((datetime.now(timezone.utc) - timedelta(days=self.backfill_days)).timestamp())

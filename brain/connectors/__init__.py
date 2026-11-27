@@ -17,6 +17,9 @@ from .telegram import TelegramConnector
 from .yandex_mail import YandexMailConnector
 from .youtube import YouTubeConnector
 
+MIGRATED_SOURCE = "legacy"
+MIGRATED_TITLE = "Локальный архив"
+
 ALL = {c.name: c for c in (ClaudeCodeConnector, CodexConnector, ChatGPTExportConnector, GitHubConnector,
                            GmailConnector, YandexMailConnector, KimiConnector, NotionConnector,
                            YouTubeConnector, TelegramConnector)}
@@ -32,11 +35,15 @@ def enabled(cfg: dict, only: str = None) -> List[Connector]:
     return out
 
 
-def registry() -> List[dict]:
+def registry(include_migrated: bool = False) -> List[dict]:
     """Источники в порядке показа. source — ключ записей, connector — ключ настроек и sync_state."""
-    return [{"source": c.source, "connector": c.name, "title": c.title, "about": c.about,
-             "type": "file" if issubclass(c, FileConnector) else "api", "hint": c.empty_hint}
-            for c in ALL.values()]
+    items = [{"source": c.source, "connector": c.name, "title": c.title, "about": c.about,
+              "type": "file" if issubclass(c, FileConnector) else "api", "hint": c.empty_hint}
+             for c in ALL.values()]
+    if include_migrated:
+        items.append({"source": MIGRATED_SOURCE, "connector": MIGRATED_SOURCE, "title": MIGRATED_TITLE,
+                      "about": "Перенесённые записи и история проектов", "type": "archive", "hint": ""})
+    return items
 
 
 def source_names() -> Dict[str, str]:

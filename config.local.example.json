@@ -1,0 +1,20 @@
+{
+  "llm": {
+    "base_url": "",
+    "model": "",
+    "api_key": "",
+    "use_env_key": false
+  },
+  "sources": {
+    "claude_code": {"enabled": false},
+    "codex": {"enabled": true},
+    "kimi": {"enabled": false},
+    "chatgpt_export": {"enabled": true},
+    "github": {"enabled": false, "every_minutes": 60, "public_readme_repo": null},
+    "gmail": {"enabled": false},
+    "yandex_mail": {"enabled": false},
+    "notion": {"enabled": false},
+    "youtube": {"enabled": false},
+    "telegram": {"enabled": false}
+  }
+}

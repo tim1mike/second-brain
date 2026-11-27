@@ -48,7 +48,7 @@ def snapshot(conn: sqlite3.Connection) -> dict:
     ]
     return {"sources": sources, "pending": summarize.pending_count(conn), "recent": recent, "sync_errors": errors,
             "quiet": health.quiet(conn),
-            "sources_meta": connectors.registry()}
+            "sources_meta": connectors.registry(include_migrated=connectors.MIGRATED_SOURCE in sources)}
 
 
 class Reporter:
