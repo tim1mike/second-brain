@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 import urllib.parse
 import zipfile
 from pathlib import Path
@@ -895,6 +896,49 @@ class GitHubRepoTests(GitHubCase):
 
     def sync(self):
         return sync_mod.sync(self.cfg, self.conn, only="github", log=lambda *_: None)["github"]
+
+    def test_two_github_accounts_keep_separate_cursors_and_commits(self):
+        self.cfg["sources"]["github"]["accounts"] = ["alice", "bob"]
+        seen = []
+
+        class AccountAPI:
+            def __init__(self, base, token):
+                self.login = token
+
+            def get(self, path):
+                assert path == "/user"
+                return {"login": self.login}
+
+            def items(self, path, params):
+                assert params["author"] == self.login
+                return [gh_commit("2026-10-25T08:00:00Z", "ddd4444", self.login)]
+
+        def fetch_account(connector, api, login, cursor):
+            seen.append((login, json.loads(cursor) if cursor else None))
+            repo = {"full_name": "team/shared", "html_url": "https://github.com/team/shared"}
+            commits = connector._commit_months(api, login, repo, "2026-10")
+            yield Batch(commits, json.dumps({"repos": "2026-10-25T08:00:00Z"}))
+
+        def read(command):
+            if command[-1] == "alice" and unavailable:
+                raise RuntimeError("нет токена")
+            return command[-1]
+
+        unavailable = True
+        with patch("brain.connectors.github.GitHubAPI", AccountAPI), \
+                patch("brain.connectors.github.gh_token_command", return_value=["gh", "auth", "token"]), \
+                patch("brain.connectors.github.read_token", side_effect=read), \
+                patch.object(GitHubConnector, "_fetch_account", fetch_account):
+            first = self.sync()
+            self.assertEqual((first["new"], first["errors"]), (1, 1))
+            unavailable = False
+            second = self.sync()
+            self.assertEqual((second["new"], second["changed"], second["errors"]), (1, 0, 0))
+        self.assertEqual(seen, [("bob", None), ("alice", None), ("bob", {"repos": "2026-10-25T08:00:00Z"})])
+        records = self.conn.execute("SELECT external_id FROM records ORDER BY external_id").fetchall()
+        self.assertEqual([r[0] for r in records], [
+            "commits:alice:team/shared:2026-10", "commits:bob:team/shared:2026-10"])
+        self.assertEqual(set(json.loads(db.get_cursor(self.conn, "github"))["accounts"]), {"alice", "bob"})
 
     def test_commit_months_and_readme(self):
         batches = self.fetch()
