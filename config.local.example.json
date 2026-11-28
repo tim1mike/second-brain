@@ -11,6 +11,7 @@
     "codex": {"enabled": true},
     "kimi": {"enabled": false},
     "chatgpt_export": {"enabled": true},
+    "dropbox": {"enabled": false, "roots": [], "exclude_paths": [], "summarize": false},
     "github": {"enabled": false, "every_minutes": 60, "public_readme_repo": null},
     "gmail": {"enabled": false},
     "yandex_mail": {"enabled": false},

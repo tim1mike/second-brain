@@ -242,13 +242,60 @@ class ConnectorTests(unittest.TestCase):
         self.assertNotIn("Старый ответ", rec.body)
 
 
+class DropboxTests(unittest.TestCase):
+    def test_local_documents_follow_the_file_cursor(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            notes = root / "Dropbox"
+            notes.mkdir()
+            ignored = notes / "Exclusions"
+            ignored.mkdir()
+            (ignored / "ignored.txt").write_text("ignored")
+            (notes / ".hidden.txt").write_text("hidden")
+            (notes / "shortcut.txt").symlink_to(ignored / "ignored.txt")
+            md = notes / "Project.md"
+            md.write_text("Первоначальная заметка", encoding="utf-8")
+            word = notes / "Report.docx"
+            with zipfile.ZipFile(word, "w") as archive:
+                archive.writestr("word/document.xml", '''
+                    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+                      <w:body><w:p><w:r><w:t>Текст документа</w:t></w:r></w:p></w:body>
+                    </w:document>''')
+            old = time.time() - 1900
+            os.utime(word, (old, old))
+            cfg = make_cfg(root)
+            cfg["sources"]["dropbox"].update(enabled=True, roots=[str(notes), str(notes)],
+                                            exclude_paths=[str(ignored)])
+            conn = db.connect(cfg["db_path"])
+            try:
+                def sync():
+                    return sync_mod.sync(cfg, conn, only="dropbox", log=lambda _: None)["dropbox"]
+
+                first = sync()
+                self.assertEqual((first["new"], first["waiting"], first["errors"]), (1, 1, 0))
+                self.assertEqual(search_mod.search(conn, "Текст документа", source="dropbox")[0]["title"], "Report")
+                os.utime(md, (old, old))
+                self.assertEqual(sync()["new"], 1)
+                md.write_text("Обновлённая заметка", encoding="utf-8")
+                os.utime(md, (old + 1, old + 1))
+                self.assertEqual(sync()["changed"], 1)
+                self.assertEqual(sync()["changed"], 0)
+                records = list(conn.execute("SELECT title, kind, body FROM records ORDER BY title"))
+                self.assertEqual([tuple(r) for r in records], [
+                    ("Project", "document", "Обновлённая заметка"),
+                    ("Report", "document", "Текст документа"),
+                ])
+            finally:
+                conn.close()
+
+
 class RegistryTests(unittest.TestCase):
     def test_every_connector_is_described(self):
         reg = connectors.registry()
         self.assertEqual([r["source"] for r in reg],
-                         ["claude_code", "codex", "chatgpt", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram"])
+                         ["claude_code", "codex", "chatgpt", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram", "dropbox"])
         self.assertEqual([r["connector"] for r in reg],
-                         ["claude_code", "codex", "chatgpt_export", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram"])
+                         ["claude_code", "codex", "chatgpt_export", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram", "dropbox"])
         for r in reg:
             self.assertTrue(r["title"] and r["about"], r)
         types = {r["source"]: r["type"] for r in reg}
@@ -456,7 +503,7 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(data["state"], "none")
         self.assertFalse(data["records"][0]["card"])
         self.assertEqual([m["source"] for m in data["sources_meta"]], list(connectors.source_names()))
-        self.assertEqual(sorted(data["files_seen"]), ["claude_code", "codex", "kimi"])
+        self.assertEqual(sorted(data["files_seen"]), ["claude_code", "codex", "dropbox", "kimi"])
         self.assertEqual(data["records"][0]["pkey"], "p")
         self.assertEqual(data["projects"]["p"]["paths"], ["~/p"])
         self.assertIn("edges", data["graph"])
