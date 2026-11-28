@@ -77,7 +77,16 @@ def _sync_files(conn: sqlite3.Connection, connector, prefixes: List[str], rescan
     counts = _counts()
     last_error = None
     seen = set()
-    for path in connector.files():
+    paths = iter(connector.files())
+    while True:
+        try:
+            path = next(paths)
+        except StopIteration:
+            break
+        except OSError as exc:
+            counts["errors"] += 1
+            # При неполном обходе не удаляем курсоры файлов, которых ещё не видели.
+            return counts, f"обход файлов прерван: {exc}"
         try:
             st = path.stat()
         except OSError:

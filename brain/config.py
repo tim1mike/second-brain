@@ -54,6 +54,14 @@ DEFAULTS = {
             "idle_minutes": 30,
         },
         "chatgpt_export": {"enabled": True, "idle_minutes": 1},
+        "dropbox": {
+            "enabled": False,
+            "roots": [],
+            "exclude_paths": [],
+            "idle_minutes": 30,
+            "max_file_bytes": 4 * 1024 * 1024,
+            "summarize": False,
+        },
         "github": {
             "enabled": True,
             "every_minutes": 60,
