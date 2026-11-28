@@ -65,6 +65,7 @@ DEFAULTS = {
         "github": {
             "enabled": True,
             "every_minutes": 60,
+            "accounts": [],
             # Первый прогон забирает столько дней назад, дальше — с курсора.
             "backfill_days": 730,
             # None — `gh auth token`; gh ищем и вне PATH, launchd его не передаёт.

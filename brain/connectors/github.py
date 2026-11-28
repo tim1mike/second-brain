@@ -132,12 +132,53 @@ class GitHubConnector(ApiConnector):
         return bool(project) and any(fnmatch.fnmatchcase(project.lower(), p.lower()) for p in patterns)
 
     def fetch(self, cursor: Optional[str]) -> Iterator[Batch]:
+        if accounts := self.settings.get("accounts"):
+            yield from self._fetch_accounts(cursor, accounts)
+            return
         if repo := self.settings.get("public_readme_repo"):
             yield self._public_readme(repo, cursor)
             return
         api = GitHubAPI(self.settings.get("api_base") or "https://api.github.com",
                         read_token(self.settings.get("token_command")))
         login = api.get("/user")["login"]
+        yield from self._fetch_account(api, login, cursor)
+
+    def _fetch_accounts(self, cursor: Optional[str], accounts: List[str]) -> Iterator[Batch]:
+        try:
+            saved = json.loads(cursor or "{}")
+        except ValueError:
+            saved = {}
+        saved = saved if isinstance(saved, dict) else {}
+        positions = saved.get("accounts", {})
+        positions = positions if isinstance(positions, dict) else {}
+        public = saved.get("public_readme_cursor")
+        if "public_readme_repo" in saved:
+            public = cursor
+        failed = []
+        authenticated = False
+        for account in dict.fromkeys(a.lower() for a in accounts):
+            try:
+                command = gh_token_command() + ["--hostname", "github.com", "--user", account]
+                api = GitHubAPI(self.settings.get("api_base") or "https://api.github.com", read_token(command))
+                login = api.get("/user")["login"]
+                if login.lower() != account:
+                    raise Fatal(f"токен принадлежит @{login}")
+                authenticated = True
+                position = positions.get(account)
+                for batch in self._fetch_account(api, login, json.dumps(position) if position else None):
+                    positions[account] = json.loads(batch.cursor)
+                    yield Batch(batch.records, json.dumps({"accounts": positions, "public_readme_cursor": public},
+                                                          sort_keys=True))
+            except (RuntimeError, NotFound) as exc:
+                failed.append(f"@{account}: {exc}")
+        if not authenticated and (repo := self.settings.get("public_readme_repo")):
+            batch = self._public_readme(repo, public)
+            yield Batch(batch.records, json.dumps({"accounts": positions, "public_readme_cursor": batch.cursor},
+                                                  sort_keys=True))
+        if failed:
+            raise RuntimeError("GitHub: " + "; ".join(failed))
+
+    def _fetch_account(self, api: GitHubAPI, login: str, cursor: Optional[str]) -> Iterator[Batch]:
         pos = self._position(cursor)
         failed = None
         try:
@@ -316,10 +357,13 @@ class GitHubConnector(ApiConnector):
                     entry += "\n" + clip(rest.strip(), MAX_COMMIT_CHARS)
                 entries.append(entry)
             year, mon = month.split("-")
+            account = login.lower() if self.settings.get("accounts") else None
+            key = f"{account}:{name}" if account else name
+            attribution = f" @{login}" if account else ""
             records.append(Record(
                 source=self.source,
-                external_id=f"commits:{name}:{month}",
-                title=f"{name} — коммиты за {MONTHS[int(mon) - 1]} {year}",
+                external_id=f"commits:{key}:{month}",
+                title=f"{name} — коммиты{attribution} за {MONTHS[int(mon) - 1]} {year}",
                 body="\n\n".join(entries),
                 updated_at=commits[-1][0],
                 started_at=commits[0][0],
