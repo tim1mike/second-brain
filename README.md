@@ -325,6 +325,16 @@ bin/brain search "текст заметки" --source notion
 Импортированные записи сохраняются в базе после исчезновения файла. Для удаления целой папки из
 общей базы используй `exclude_projects`, включая абсолютный путь к папке.
 
+На новых версиях macOS прямой запуск скрипта из `launchd` может получить отказ в доступе к
+`~/Library/CloudStorage/Dropbox`. Для такого случая в `launchd/dropbox` есть приложение-запускатель
+с запросом разрешения File Provider. Собери `main.swift` через `xcrun swiftc` в
+`Second Brain Dropbox.app/Contents/MacOS/DropboxSync`, положи рядом `Info.plist` в `Contents`
+и подпиши приложение через `codesign --force --sign -`. В пользовательском plist
+`launchd` укажи полный путь к этому бинарнику и аргумент `--scheduled-sync` вместо запуска
+`bin/brain sync`, а в `AssociatedBundleIdentifiers` — `com.vladilen.brain-dropbox-sync`.
+Открой приложение из Finder и разреши ему доступ к Dropbox в запросе macOS.
+В журнале `~/Library/Logs/brain-sync.log` строка `dropbox:` должна показывать ноль ошибок.
+
 ```bash
 bin/brain sync --source dropbox --no-summarize
 bin/brain search "название документа" --source dropbox
