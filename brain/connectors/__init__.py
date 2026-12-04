@@ -31,8 +31,15 @@ def enabled(cfg: dict, only: str = None) -> List[Connector]:
     for name, cls in ALL.items():
         if only and name != only:
             continue
-        if cfg["sources"].get(name, {}).get("enabled"):
-            out.append(cls(cfg))
+        settings = cfg["sources"].get(name, {})
+        if not settings.get("enabled"):
+            continue
+        out.append(cls(cfg))
+        if cls is GmailConnector:
+            primary = (settings.get("address") or "").strip().lower()
+            accounts = dict.fromkeys(address.strip().lower()
+                                     for address in settings.get("additional_accounts") or [])
+            out.extend(GmailConnector(cfg, address) for address in accounts if address and address != primary)
     return out
 
 

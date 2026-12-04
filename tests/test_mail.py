@@ -454,6 +454,35 @@ class GmailTests(MailCase):
         self.assertIn("Получила, спасибо.", self.records()["thr:100"]["body"])
         self.assertNotIn("thr:500", self.records())
 
+    def test_additional_gmail_account_keeps_its_own_threads_and_cursor(self):
+        self.sync()
+        primary_id = self.records()["thr:100"]["id"]
+        primary_cursor = db.get_cursor(self.conn, "gmail")
+        additional = "other@gmail.com"
+        account_name = f"gmail:{additional}"
+        self.cfg["sources"]["gmail"]["additional_accounts"] = [" OTHER@gmail.com ", self.address, additional]
+        second = self.make_box()
+        second.validity = 2
+        second.mails = [second.mails[3]]
+
+        def open_mailbox(connector, address, secret):
+            return self.box if address == self.address else second
+
+        with mock.patch.object(GmailConnector, "open_mailbox", open_mailbox):
+            first = sync_mod.sync(self.cfg, self.conn, only="gmail", log=lambda *_: None)
+            retry = sync_mod.sync(self.cfg, self.conn, only="gmail", log=lambda *_: None)
+
+        self.assertEqual(list(first), ["gmail", account_name])
+        self.assertEqual((first["gmail"]["new"], first[account_name]["new"]), (0, 1))
+        self.assertEqual((retry[account_name]["new"], retry[account_name]["changed"]), (0, 0))
+        records = self.records()
+        self.assertEqual(records["thr:100"]["id"], primary_id)
+        self.assertIn("thr:300", records)
+        self.assertEqual(records[f"{account_name}:thr:300"]["location"],
+                         f"https://mail.google.com/mail/u/{additional}/#all/12c")
+        self.assertEqual(db.get_cursor(self.conn, "gmail"), primary_cursor)
+        self.assertEqual(json.loads(db.get_cursor(self.conn, account_name))["validity"], 2)
+
     def test_new_star_on_old_letter_adds_its_thread(self):
         self.sync()
         self.box.mails[2].flags.append("\\Flagged")

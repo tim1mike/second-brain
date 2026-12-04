@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from typing import List, Optional, Set, Tuple
+from urllib.parse import quote
 
 from .mail import MailConnector
 from .mailbox import gmail_date
@@ -21,6 +22,14 @@ class GmailConnector(MailConnector):
     gmail = True
     setup_help = ("Нужен пароль приложения: myaccount.google.com/apppasswords (сначала включи двухэтапную "
                   "аутентификацию). В базу идут только треды с твоим письмом и помеченные письма за 2 года.")
+
+    def __init__(self, cfg: dict, account: Optional[str] = None):
+        super().__init__(cfg)
+        self.account = account
+        if account:
+            self.name = f"gmail:{account}"
+            self.title = f"Gmail ({account})"
+            self.settings = {**self.settings, "address": account}
 
     def candidates(self, box, pos: dict) -> Tuple[Set[str], dict]:
         folder = next((f for f in box.folders() if "\\All" in f.flags), None)
@@ -43,7 +52,10 @@ class GmailConnector(MailConnector):
         return [self.message(f, "\\Sent" in f.labels) for f in box.fetch(box.gmail_thread_uids(key))]
 
     def external_id(self, key: str) -> str:
+        if self.account:
+            return f"{self.name}:thr:{key}"
         return f"thr:{key}"
 
     def location(self, key: str) -> Optional[str]:
-        return f"https://mail.google.com/mail/#all/{int(key):x}"  # так Gmail адресует тред в вебе
+        mailbox = f"u/{quote(self.account, safe='@')}/" if self.account else ""
+        return f"https://mail.google.com/mail/{mailbox}#all/{int(key):x}"
