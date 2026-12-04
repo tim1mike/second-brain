@@ -3,7 +3,7 @@
 Отсюда же берут список источников и их названия CLI, MCP, панель и значок в строке меню."""
 from __future__ import annotations
 
-from typing import Dict, List
+from typing import Dict, List, Set
 
 from .base import ApiConnector, Batch, Connector, FileConnector
 from .chatgpt_export import ChatGPTExportConnector
@@ -45,6 +45,12 @@ def registry(include_migrated: bool = False) -> List[dict]:
         items.append({"source": MIGRATED_SOURCE, "connector": MIGRATED_SOURCE, "title": MIGRATED_TITLE,
                       "about": "Перенесённые записи и история проектов", "type": "archive", "hint": ""})
     return items
+
+
+def shown(cfg: dict, with_records: Set[str]) -> List[dict]:
+    """Источники для панели: включённые в настройках и те, где уже есть записи. Выключенный пустой — не показываем."""
+    return [m for m in registry()
+            if cfg["sources"].get(m["connector"], {}).get("enabled") or m["source"] in with_records]
 
 
 def source_names() -> Dict[str, str]:
