@@ -31,7 +31,7 @@ def render(root: Path = config.ROOT, log: Optional[Path] = None) -> bytes:
     """По часам (:00, :15, :30, :45): StartInterval с ProcessType Background macOS откладывала на десятки
     минут. Если Mac спал, пропущенный запуск выполнится при пробуждении."""
     log = str(log or LOG)
-    return plistlib.dumps({
+    plist = {
         "Label": LABEL,
         "ProgramArguments": [str(Path(root) / "bin" / "brain"), "sync"],
         "EnvironmentVariables": {"PYTHONUNBUFFERED": "1"},  # иначе журнал пуст до конца прогона
@@ -40,7 +40,12 @@ def render(root: Path = config.ROOT, log: Optional[Path] = None) -> bytes:
         "Nice": 10,
         "StandardOutPath": log,
         "StandardErrorPath": log,
-    })
+    }
+    if launcher := config.load().get("dropbox_launch_helper"):
+        plist["ProgramArguments"] = [str(Path(launcher).expanduser()), "--scheduled-sync"]
+        plist["AssociatedBundleIdentifiers"] = ["com.vladilen.brain-dropbox-sync"]
+        plist["EnvironmentVariables"]["PYTHONDONTWRITEBYTECODE"] = "1"
+    return plistlib.dumps(plist)
 
 
 def _launchctl(*args: str) -> subprocess.CompletedProcess:

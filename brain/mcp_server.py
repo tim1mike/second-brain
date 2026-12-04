@@ -216,12 +216,18 @@ class MethodNotFound(Exception):
     pass
 
 
+WRITE_TOOLS = {"remember", "set_status"}
+
+
 def call_tool(name: str, args: dict, cfg: dict) -> dict:
+    if name in WRITE_TOOLS and not cfg.get("mcp_allow_writes", True):
+        return {"content": [{"type": "text", "text": "Запись через MCP отключена в настройках."}], "isError": True}
     # Базу создаёт только sync. Если её нет на месте (проект перенесли), не плодим пустую.
     if not Path(cfg["db_path"]).expanduser().exists():
         return {"content": [{"type": "text", "text": f"База не найдена: {cfg['db_path']}. Запусти brain sync."}],
                 "isError": True}
-    conn = db.connect_readonly(cfg["db_path"])  # новое соединение на вызов — видим свежие данные sync
+    connect = db.connect if name in WRITE_TOOLS else db.connect_readonly
+    conn = connect(cfg["db_path"])  # новое соединение на вызов — видим свежие данные sync
     try:
         if name == "search":
             extra = {}
@@ -288,7 +294,8 @@ def handle(msg: dict, cfg: dict) -> dict:
     if method == "ping":
         return {}
     if method == "tools/list":
-        return {"tools": TOOLS}
+        tools = TOOLS if cfg.get("mcp_allow_writes", True) else [t for t in TOOLS if t["name"] not in WRITE_TOOLS]
+        return {"tools": tools}
     if method == "tools/call":
         return call_tool(params.get("name"), params.get("arguments") or {}, cfg)
     raise MethodNotFound(method)
