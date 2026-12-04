@@ -257,9 +257,8 @@ brain search "текст заметки" --source notion
 `~/Library/CloudStorage/Dropbox`. Для такого случая в `launchd/dropbox` есть приложение-запускатель
 с запросом разрешения File Provider. Собери `main.swift` через `xcrun swiftc` в
 `Second Brain Dropbox.app/Contents/MacOS/DropboxSync`, положи рядом `Info.plist` в `Contents`
-и подпиши приложение через `codesign --force --sign -`. В пользовательском plist
-`launchd` укажи полный путь к этому бинарнику и аргумент `--scheduled-sync` вместо запуска
-`bin/brain sync`, а в `AssociatedBundleIdentifiers` — `com.vladilen.brain-dropbox-sync`.
+и подпиши приложение через `codesign --force --sign -`. В `config.json` задай полный путь
+к бинарнику в поле `dropbox_launch_helper` и выполни `brain autostart on`.
 Открой приложение из Finder и разреши ему доступ к Dropbox в запросе macOS.
 В журнале `~/Library/Logs/brain-sync.log` строка `dropbox:` должна показывать ноль ошибок.
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import sys
 import tempfile
 import unittest
@@ -94,7 +95,7 @@ class SetupViewsTests(unittest.TestCase):
                                               "required": False, "saved": False})
         self.assertEqual(gmail["need"], "нужен пароль приложения")
         self.assertEqual(self.source(state, "notion")["need"], "нужен API-токен Notion")  # аббревиатура как есть
-        self.assertIn("bin/brain mcp", state["mcp"]["claude_code"])
+        self.assertEqual(shlex.split(state["mcp"]["claude_code"])[-2:], [str(ROOT / "bin" / "brain"), "mcp"])
         self.assertEqual(json.loads(state["mcp"]["claude_desktop"])["mcpServers"]["brain"]["args"], ["mcp"])
         self.assertEqual(state["autostart"], {"on": False, "status": "автозапуск выключен"})
         self.assertEqual(state["knowledge"], {"enabled": False, "owner": ""})
