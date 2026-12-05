@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Optional, Tuple
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import base_views, config, dashboard, db, folders, graph_views, setup_views, topic_views, views
+from . import __version__, base_views, config, dashboard, db, folders, graph_views, setup_views, topic_views, views
 
 DIST = Path(__file__).resolve().parent / "app" / "dist"
 DEFAULT_PORT = 8787
@@ -34,6 +34,27 @@ DEV_HOSTS = ("localhost:5173", "127.0.0.1:5173")   # Vite при разрабо�
 LEGACY_MAX_AGE = 15 * 60                            # старую панель пересобираем не чаще
 WRITE_WAIT_MS = 5000
 MAX_BODY = 64 * 1024
+
+
+def installed_version() -> str:
+    root = Path(__file__).resolve().parent.parent
+    if (root / ".git").exists():
+        try:
+            revision = subprocess.check_output(
+                ["git", "-C", str(root), "describe", "--tags", "--always", "--dirty"],
+                text=True, stderr=subprocess.DEVNULL, timeout=2,
+            ).strip()
+            if revision:
+                return f"v{__version__} · {revision}"
+        except (OSError, subprocess.SubprocessError):
+            pass
+    try:
+        revision = (root / "brain" / "revision.txt").read_text().strip()
+        if re.fullmatch(r"[0-9a-f]{7,40}(?:-dirty)?", revision):
+            return f"v{__version__} · {revision}"
+    except OSError:
+        pass
+    return f"v{__version__} · ревизия неизвестна"
 
 
 class ApiError(Exception):
@@ -54,6 +75,7 @@ class App:
         self.port = 0
         self.similar = views.Similar()
         self.legacy_lock = threading.Lock()
+        self.version = installed_version()
 
     def connect(self) -> sqlite3.Connection:
         """Соединение на запрос. Запись ждёт занятую базу недолго: дальше сервер ответит 503."""
@@ -173,7 +195,7 @@ class Handler(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/status":
                 # Интерфейс спрашивает раз в 30 секунд: заодно пересчитываем темы, если прошла синхронизация.
                 self.app.similar.warm(self.app.connect, self.app.cfg)
-                return dict(views.sync_state(conn, self.app.cfg), setup_needed=setup_views.needed())
+                return dict(views.sync_state(conn, self.app.cfg), setup_needed=setup_views.needed(), version=self.app.version)
             if method == "GET" and path == "/api/search":
                 return views.search(conn, self.app.cfg, q("q"), atom_type=q("type") or None,
                                     days=_int(q("days"), "days"), source=q("source") or None,
