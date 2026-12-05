@@ -99,20 +99,113 @@ body::before { background: var(--wallpaper); }
 ::selection { background: var(--accent-soft); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* Оболочка: сайдбар Glisse, контент справа от него */
-.shell { --lg-sidebar-width: 236px; }
+/* Навигация: матовая поверхность, контурные значки и компактная полоса. */
+.shell {
+  --lg-sidebar-width: 248px;
+  --lg-sidebar-width-icon: 68px;
+  --lg-sidebar-width-mobile: 248px;
+  --lg-sidebar-radius: 16px;
+  --sb-surface: var(--color-surface);
+  --sb-ink: var(--ink);
+  --sb-muted: var(--ink-muted);
+  --sb-line: var(--color-line);
+  --sb-hover: var(--g-field);
+  --sb-active: var(--accent-soft);
+  --sb-active-ink: var(--accent-text);
+}
 .inset { padding-top: 8px; min-height: 100svh; }
 .inset > .wrap { width: 100%; max-width: 1120px; padding: 0 36px 64px; }
-.lg-sidebar-panel { font-family: var(--font-body); }
-.sb-brand { display: flex; align-items: center; gap: 8px; padding: 4px 4px 10px 8px; }
-.sb-word { font-size: 19px; font-weight: 650; letter-spacing: -.035em; }
-.sb-ver { font-size: 11px; color: var(--lg-muted, var(--ink-subtle)); }
-.sb-brand .lg-sidebar-trigger, .sb-brand > button:last-child { margin-left: auto; }
-.lg-sidebar-menu-button .icon { width: 16px; height: 16px; stroke-width: 1.6; color: var(--accent); }
-.sb-sync { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: var(--lg-muted, var(--ink-muted)); font-size: 12px; text-align: left; line-height: 1.3; }
-.sb-sync:hover { background: var(--lg-hover, var(--hair)); color: var(--lg-foreground, var(--ink)); }
+.shell .lg-sidebar-panel.lg-glass {
+  background: var(--sb-surface);
+  color: var(--sb-ink);
+  box-shadow: inset 0 0 0 1px var(--sb-line), var(--shadow-1);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  font-family: var(--font-body);
+}
+.shell .lg-sidebar-header { padding: 12px 12px 9px; }
+.shell .lg-sidebar-content { gap: 18px; padding-inline: 12px; }
+.shell .lg-sidebar-footer {
+  gap: 5px;
+  margin-inline: 12px;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--sb-line);
+}
+.sb-brand { display: flex; align-items: center; gap: 8px; min-height: 42px; padding-inline: 8px 0; }
+.sb-home { display: flex; align-items: center; gap: 9px; min-width: 0; color: inherit; text-decoration: none; }
+.sb-symbol { width: 25px; height: 25px; flex: none; background: currentColor; mask: url('/brain.png') center / contain no-repeat; }
+.sb-word { font-size: 17px; font-weight: 650; letter-spacing: -.025em; white-space: nowrap; }
+.sb-ver { padding-inline: 10px; font-size: 11px; color: color-mix(in srgb, var(--sb-muted) 82%, var(--sb-surface)); overflow-wrap: anywhere; }
+.sb-brand :is(.lg-sidebar-trigger, .lg-sidebar-trigger-slot) { margin-inline-start: auto; }
+.shell .shell-icon, .shell .lg-sidebar-trigger.lg-button {
+  display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none;
+  padding: 0; border: 0; border-radius: 8px; background: transparent; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  color: var(--sb-muted); cursor: pointer; transition: color 160ms, background-color 160ms;
+}
+.shell .shell-icon:hover, .shell .lg-sidebar-trigger.lg-button:hover:not(:active, [data-pressed]), .shell .lg-sidebar-trigger.lg-button:is(:active, [data-pressed]) {
+  color: var(--sb-ink); background: var(--sb-hover); box-shadow: none;
+}
+.shell .lg-sidebar-trigger > .lg-drawn { display: none; }
+.shell .shell-icon .icon, .shell .lg-sidebar-trigger .icon { width: 18px; height: 18px; }
+.shell .lg-sidebar-group-label {
+  height: 25px;
+  margin-bottom: 4px;
+  padding-inline: 10px;
+  color: var(--sb-muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+.shell .lg-sidebar-menu-button {
+  min-height: 42px;
+  gap: 11px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.shell .lg-sidebar-menu-button .icon { width: 21px; height: 21px; color: currentColor; stroke-width: 1.65; }
+.shell .lg-sidebar-menu-button:hover { background: var(--sb-hover); }
+.shell .lg-sidebar-menu-button[data-active] { background: var(--sb-active); color: var(--sb-active-ink); font-weight: 600; }
+.shell .lg-sidebar[data-collapsible="icon"]:not([data-mobile]) { overflow: visible; }
+.shell .lg-sidebar[data-state="collapsed"][data-collapsible="icon"]:not([data-mobile]) {
+  & > .lg-sidebar-bar {
+    inset-block-start: calc(var(--lg-sidebar-inset) + 20px);
+    inset-inline-start: calc(var(--lg-sidebar-inset) + var(--lg-sidebar-width-icon) - 13px);
+  }
+  & > .lg-sidebar-bar .lg-sidebar-trigger {
+    top: calc(var(--lg-sidebar-inset) + 20px);
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    background: var(--sb-surface);
+    box-shadow: inset 0 0 0 1px var(--sb-line);
+  }
+  & .lg-sidebar-trigger .icon { width: 14px; height: 14px; }
+  & .sb-brand { justify-content: center; padding-inline: 0; }
+  & :is(.sb-word, .sb-nav-label, .sb-ver, .sb-sync > span:last-child, .lg-sidebar-trigger-slot, .sb-step) { display: none; }
+  & .lg-sidebar-group-label {
+    opacity: 1;
+    justify-content: center;
+    padding-inline: 0;
+    font-size: 9px;
+    letter-spacing: .015em;
+    text-align: center;
+  }
+  & .lg-sidebar-menu-button { width: 42px; margin-inline: auto; justify-content: center; padding-inline: 0; }
+  & .sb-theme { align-self: center; }
+  & .sb-sync { min-height: 36px; justify-content: center; padding-inline: 0; }
+}
+.sb-sync {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; border: 0;
+  border-radius: 8px; background: none; color: var(--sb-muted); font-size: 12px; text-align: left;
+  line-height: 1.3; cursor: pointer;
+}
+.sb-sync:hover { background: var(--sb-hover); color: var(--sb-ink); }
 .sb-sync em { font-style: normal; color: var(--danger); }
-.sb-theme { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 8px 4px; font-size: 13px; font-weight: 500; }
+.sb-theme { align-self: flex-start; }
 .dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 22%, transparent); }
 .dot.err { box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 22%, transparent); }
 

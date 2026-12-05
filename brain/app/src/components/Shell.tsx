@@ -1,14 +1,22 @@
 // Оболочка в стиле Glisse: плавающий стеклянный сайдбар слева, страница прокручивается под ним.
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
-  SearchField, Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel,
-  SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, Switch,
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel,
+  SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
 } from "glisse";
 import type { Sync } from "../api";
+import { Icon } from "./Icon";
 import { dm, hm, plural } from "../format";
 import { go, type Route } from "../route";
 
 const THEME_KEY = "brain.theme";
+
+function SidebarToggle() {
+  const { open, openMobile, isMobile } = useSidebar();
+  const expanded = isMobile ? openMobile : open;
+  const label = expanded ? "Закрыть боковую панель" : "Открыть боковую панель";
+  return <SidebarTrigger aria-label={label} title={label} icon={<Icon name={expanded ? "sidebarClose" : "sidebarOpen"} />} />;
+}
 
 function syncLabel(sync: Sync): string {
   if (sync.state === "sync" || sync.state === "summarize") return "Идёт синхронизация";
@@ -40,8 +48,10 @@ export function Shell({ sync, page, onSync, setupStep, children }: {
 }) {
   // По умолчанию тёмная: стекло Glisse рассчитано на неё.
   const [theme, setTheme] = useState<string>(() => localStorage.getItem(THEME_KEY) ?? "dark");
-  const [q, setQ] = useState("");
-  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.getElementById("brain-favicon")?.setAttribute("href", theme === "dark" ? "/brain-favicon-dark.png" : "/brain-favicon-light.png");
+  }, [theme]);
 
   const dark = theme === "dark";
   const setDark = (on: boolean) => {
@@ -49,28 +59,20 @@ export function Shell({ sync, page, onSync, setupStep, children }: {
     localStorage.setItem(THEME_KEY, next);
     setTheme(next);
   };
-  const search = (e: FormEvent) => {
-    e.preventDefault();
-    const text = q.trim();
-    if (text) go(`#?q=${encodeURIComponent(text)}`);
-  };
   const current = page === "topic" ? "projects" : page;
   const errors = sync?.errors.length ?? 0;
 
   return (
     <SidebarProvider className="shell">
-      <Sidebar value={current} onValueChange={(v) => go(SECTIONS.flatMap((s) => s.items).find((i) => i.value === v)?.hash ?? "#")}>
+      <Sidebar collapsible="icon" value={current} onValueChange={(v) => go(SECTIONS.flatMap((s) => s.items).find((i) => i.value === v)?.hash ?? "#")}>
         <SidebarHeader>
           <div className="sb-brand">
-            <span className="sb-word">Второй мозг</span>
-            <span className="sb-ver num">brain</span>
-            <SidebarTrigger />
+            <a className="sb-home" href="#" aria-label="Главная" title="Главная">
+              <span className="sb-symbol" aria-hidden="true" />
+              <span className="sb-word">Второй мозг</span>
+            </a>
+            <SidebarToggle />
           </div>
-          {setupStep === null && (
-            <form onSubmit={search}>
-              <SearchField aria-label="Поиск по архиву" placeholder="Поиск" value={q} onValueChange={setQ} />
-            </form>
-          )}
         </SidebarHeader>
         <SidebarContent>
           {setupStep !== null && (
@@ -83,7 +85,7 @@ export function Shell({ sync, page, onSync, setupStep, children }: {
                 <SidebarMenu>
                   {section.items.map((item) => (
                     <SidebarMenuItem key={item.value}>
-                      <SidebarMenuButton value={item.value}>{icon(item.value)}<span>{item.title}</span></SidebarMenuButton>
+                      <SidebarMenuButton value={item.value} aria-label={item.title} tooltip={item.title}>{icon(item.value)}<span className="sb-nav-label">{item.title}</span></SidebarMenuButton>
                     </SidebarMenuItem>
                   ))}
                 </SidebarMenu>
@@ -92,8 +94,12 @@ export function Shell({ sync, page, onSync, setupStep, children }: {
           ))}
         </SidebarContent>
         <SidebarFooter>
+          <button className="shell-icon sb-theme" type="button" aria-label={dark ? "Включить светлую тему" : "Включить темную тему"}
+            title={dark ? "Включить светлую тему" : "Включить темную тему"} onClick={() => setDark(!dark)}>
+            <Icon name={dark ? "sun" : "moon"} />
+          </button>
           {sync && (
-            <button className="sb-sync" type="button" onClick={onSync} title="Когда обновлялись данные и состояние источников">
+            <button className="sb-sync" type="button" onClick={onSync} aria-label={syncLabel(sync)} title={syncLabel(sync)}>
               <span className={`dot${errors ? " err" : ""}`} />
               <span>
                 {syncLabel(sync)}
@@ -101,10 +107,7 @@ export function Shell({ sync, page, onSync, setupStep, children }: {
               </span>
             </button>
           )}
-          <label className="sb-theme">
-            <span>Тёмная тема</span>
-            <Switch aria-label="Тёмная тема" checked={dark} onCheckedChange={setDark} />
-          </label>
+          {sync?.version && <div className="sb-ver num" title="Версия установленной сборки">{sync.version}</div>}
         </SidebarFooter>
       </Sidebar>
       <SidebarInset className="inset">

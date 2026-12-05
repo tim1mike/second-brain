@@ -18,6 +18,7 @@ export type Sync = {
   errors: { source: string; error: string }[];
   sources: string[];
   setup_needed: boolean;
+  version?: string;
 };
 export type Home = {
   generated_at: string;
