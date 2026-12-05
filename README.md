@@ -58,10 +58,10 @@ Ollama у себя на компьютере. Без ключа всё тоже 
 **1. Установи.** Выполни в Терминале:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/vladilenm/modern-second-brain/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/tim1mike/second-brain/main/install.sh | sh
 ```
 
-Или попроси Claude Code: «Установи второй мозг по SETUP.md из github.com/vladilenm/modern-second-brain».
+Или попроси Claude Code: «Установи второй мозг по SETUP.md из github.com/tim1mike/second-brain».
 
 Установщик скачает проект в `~/brain`, добавит команду `brain`, соберёт значок в строке меню и откроет
 в браузере экран «Настройка». Если не хватает Command Line Tools, он подскажет `xcode-select --install`.
@@ -106,7 +106,7 @@ macOS не пускает туда фоновую синхронизацию.
 | Автозапуск | `~/Library/LaunchAgents/local.brain.sync.plist` |
 | Значок в строке меню | `~/Applications/BrainBar.app` |
 
-Резервная копия — скопировать `data/` и `config.json`.
+Снимок базы делается командой `brain backup`. Путь и проверка восстановления описаны в [инструкции для macOS](docs/macos-setup.md#резервная-копия-и-проверка-восстановления).
 
 ## Из терминала
 
@@ -116,7 +116,6 @@ brain recent                      # что нового за 3 дня
 brain project                     # проекты; brain project <имя> — карточка
 brain status                      # что в базе и живы ли источники
 brain sync                        # забрать новое сейчас
-brain backup ~/brain-backups/brain.sqlite3  # проверенный снимок
 ```
 
 ## Обновление и удаление
@@ -125,8 +124,8 @@ brain backup ~/brain-backups/brain.sqlite3  # проверенный снимо�
 brain update
 ```
 
-Обновляет код (`git pull`), данные и настройки не трогает. После обновления перезапусти Claude Code,
-Codex и значок в строке меню.
+Для Git-установки команда обновляет код из настроенной ветки. После обновления перезапусти MCP-клиент
+и значок в строке меню. Для установки из архива см. [порядок публикации и развёртывания](docs/macos-setup.md#обновление-и-откат).
 
 Удалить: выключи автозапуск, закрой значок в строке меню, потом удали папку, команду и значок.
 

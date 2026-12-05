@@ -2,7 +2,7 @@
 
 Рабочая установка находится в `~/brain`. LaunchAgent, BrainBar, панель и MCP используют
 эту папку. SQLite находится в `~/brain/data/brain.db`, статус рядом в `status.json`.
-Храните `config.json`, данные, экспорт чатов и копии базы локально.
+Не добавляйте `config.json`, данные, экспорт чатов и резервные копии в Git.
 
 ## Установка
 
@@ -11,7 +11,7 @@ Codex нужен `zstd` в PATH установки. Для полного кон
 авторизованный `gh`. Сборка BrainBar использует системный Swift.
 
 ```sh
-git clone --branch codex/macos-local-install https://github.com/tim1mike/second-brain.git "$HOME/brain"
+git clone --branch main https://github.com/tim1mike/second-brain.git "$HOME/brain"
 cd "$HOME/brain"
 umask 077
 cp -n config.local.example.json config.json
@@ -82,8 +82,9 @@ claude mcp add --transport stdio --scope user second_brain -- "$HOME/brain/bin/b
 
 ```sh
 umask 077
-mkdir -p "$HOME/brain-backups"
-snapshot="$HOME/brain-backups/brain-$(date +%Y%m%d-%H%M%S).sqlite3"
+backup_dir="$HOME/Library/CloudStorage/Dropbox/Apps/Second Brain/Backups"
+mkdir -p "$backup_dir"
+snapshot="$backup_dir/brain-$(date +%Y%m%d-%H%M%S).sqlite3"
 "$HOME/brain/bin/brain" backup "$snapshot"
 trial="$(mktemp -d /private/tmp/brain-restore.XXXXXXXX)"
 "$HOME/brain/bin/brain" restore "$snapshot" "$trial/brain.db"
@@ -102,57 +103,21 @@ JSON
 
 ## Обновление и откат
 
-Для установки из Git-клона обновляйте чистую рабочую ветку через `git pull --ff-only`.
-Сделайте проверенную копию базы и дождитесь окончания прогона перед остановкой агента.
-Если рабочая папка установлена из `git archive`, подготовьте новую версию из вашего клона
-в отдельной папке. Следующие команды используют путь к клону в переменной `checkout`.
+`upstream/main` — оригинал Владилена. `origin/main` в форке `tim1mike/second-brain` — ветка,
+из которой разворачивается рабочая установка.
 
-```sh
-(
-set -e
-git -C "$checkout" fetch origin codex/macos-local-install
-next="$(mktemp -d "$HOME/.brain-update.XXXXXXXX")"
-git -C "$checkout" archive FETCH_HEAD | tar -xf - -C "$next"
-agent="gui/$(id -u)"
-plist="$HOME/Library/LaunchAgents/com.vladilen.brain-sync.plist"
-launchctl bootout "$agent/com.vladilen.brain-sync"
-cp -p "$HOME/brain/config.json" "$next/config.json"
-"$HOME/brain/bin/brain" backup "$next/data/brain.db"
-if [ -d "$HOME/brain/inbox" ]; then ditto "$HOME/brain/inbox" "$next/inbox"; fi
-for helper in zstd zstd.cjs; do
-    if [ -f "$HOME/brain/bin/$helper" ]; then cp -p "$HOME/brain/bin/$helper" "$next/bin/$helper"; fi
-done
-previous="$HOME/.brain-before-update-$(date +%Y%m%d-%H%M%S)"
-test ! -e "$previous"
-mv "$HOME/brain" "$previous"
-if ! mv "$next" "$HOME/brain"; then mv "$previous" "$HOME/brain"; exit 1; fi
-launchctl bootstrap "$agent" "$plist"
-launchctl kickstart "$agent/com.vladilen.brain-sync"
-printf 'Предыдущая установка: %s\n' "$previous"
-)
-```
+1. В отдельной ветке влейте изменения `upstream/main` и проверьте работу доработок форка. Прогоните
+   `python3 -m unittest discover -s tests` из Git-клона. Проверьте состав коммитов перед публикацией.
+2. Опубликуйте проверенный код в `origin/main` и зафиксируйте полный SHA опубликованного коммита.
+3. Разворачивайте этот SHA. Для Git-установки проверьте, что `origin` указывает на форк и рабочая ветка
+   отслеживает его `main`, затем выполните `brain update`. Для установки из архива подготовьте код
+   через `git archive <SHA>` в отдельной временной папке. Обновляйте файлы проекта из этого архива,
+   сохраняя `data/`, `config.json`, `inbox/`, локальный профиль модели и вспомогательные программы
+   в `bin/`. При замене исполняемых файлов дождитесь завершения активной синхронизации.
+4. Сверьте развёрнутые файлы с опубликованным коммитом. Проверьте панель, чтение из базы через MCP
+   и штатную фоновую синхронизацию. Пересобирайте BrainBar при изменениях в `menubar/`.
 
-При обновлении кода BrainBar пересоберите его через `~/brain/menubar/build.sh`.
-Для отката укажите в `previous` путь, который напечатан после обновления.
-
-```sh
-(
-set -e
-test -d "$previous/data"
-agent="gui/$(id -u)"
-plist="$HOME/Library/LaunchAgents/com.vladilen.brain-sync.plist"
-"$HOME/brain/bin/brain" backup "$HOME/brain-backups/before-rollback-$(date +%Y%m%d-%H%M%S).sqlite3"
-launchctl bootout "$agent/com.vladilen.brain-sync"
-current="$HOME/.brain-before-rollback-$(date +%Y%m%d-%H%M%S)"
-test ! -e "$current"
-mv "$HOME/brain" "$current"
-if ! mv "$previous" "$HOME/brain"; then mv "$current" "$HOME/brain"; exit 1; fi
-launchctl bootstrap "$agent" "$plist"
-launchctl kickstart "$agent/com.vladilen.brain-sync"
-)
-```
-
-Проверьте журнал, панель и MCP в новой сессии. Для замены рабочей базы сначала восстановите
-снимок в отдельную папку. Затем остановите агент и клиентов, сохраните прежнюю папку
-`data` и установите проверенный файл как `data/brain.db`. Запустите агент и заново соберите
-панель.
+Перед обновлением, меняющим схему базы, сделайте снимок командой `brain backup` в папке Dropbox,
+указанной выше. Для отката разверните предыдущий опубликованный коммит. Если откат требует
+восстановить базу, сначала проверьте снимок в отдельной папке и остановите клиентов, которые пишут
+в базу. Настройки и учётные данные хранятся отдельно от снимка.

@@ -6,7 +6,7 @@
 2. Выполни одну команду:
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/vladilenm/modern-second-brain/main/install.sh | sh
+   curl -fsSL https://raw.githubusercontent.com/tim1mike/second-brain/main/install.sh | sh
    ```
 
    Если установщик просит Command Line Tools — попроси человека выполнить `xcode-select --install`,
