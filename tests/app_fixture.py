@@ -86,6 +86,7 @@ facts.add_alias(conn, club["id"], "club-landing")  # папка привязыв
 facts.add_fact(conn, club["id"], "task", "Выложить пост", iso(8), "model",
                due=(now - timedelta(days=3)).date().isoformat(), record_id=a)
 facts.add_fact(conn, club["id"], "task", "Проверить шрифт", iso(2), "model")
+facts.add_fact(conn, club["id"], "task", "Обновить старый макет", iso(45), "model")
 facts.add_fact(conn, club["id"], "priority", "Запуск модуля", iso(1), "model")
 facts.add_fact(conn, club["id"], "decision", "Пишем без ё", iso(1), "model")
 conn.commit()

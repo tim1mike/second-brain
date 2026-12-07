@@ -45,6 +45,15 @@ try {
   assert.match(await page.locator("#stats").innerText(), /1\s+задача просрочена/);
   assert.match(await page.locator("#att-list").innerText(), /Выложить пост/);
 
+  const attention = page.locator("#attention");
+  assert.equal(await attention.getByRole("radio").count(), 3);
+  await attention.getByRole("radio", { name: /В работе/ }).click();
+  const work = page.locator("#att-list");
+  await work.locator(".item", { hasText: "Проверить шрифт" }).getByText("к проверке", { exact: true }).waitFor();
+  await work.locator(".item", { hasText: "Обновить старый макет" }).getByText("без движения", { exact: true }).waitFor();
+  assert.match(await page.locator("#stats").innerText(), /2\s+в работе/);
+  await attention.getByRole("radio", { name: /Просрочено/ }).click();
+
   // Поиск: запись находится по названию, фильтр «Задачи» показывает задачу из карточки.
   await page.locator("#q").fill("субтитры");
   await page.locator("#res [data-id]").first().waitFor();

@@ -79,22 +79,34 @@ export function HomePage({ sync, query, how, onHow, notify, openRecord }: {
   };
   const toChanges = () => document.getElementById("changes")?.scrollIntoView({ behavior: "smooth", block: "center" });
 
+  const board = home && {
+    ...home,
+    attention: {
+      ...home.attention,
+      open: [
+        ...home.attention.open,
+        ...home.attention.suggested.map((fact) => ({ ...fact, groupTag: "к проверке" })),
+        ...home.attention.stale.map((fact) => ({ ...fact, groupTag: "без движения" })),
+      ],
+    },
+  };
+
   return (
     <>
       {error && <p className="banner" role="alert">{error}</p>}
-      {home ? (
+      {board ? (
         <>
-          <SearchHero home={home} query={query} onOpen={openRecord} />
-          <StatStrip home={home} tab={tab} onTab={setTab} onWeek={toChanges} />
+          <SearchHero home={board} query={query} onOpen={openRecord} />
+          <StatStrip home={board} tab={tab} onTab={setTab} onWeek={toChanges} />
           <div className="section rise">
             <div className="sec-head"><h2>Сейчас</h2></div>
             <div className="grid cols-2-1">
-              <AttentionCard attention={home.attention} tab={tab} onTab={setTab} onDone={closeTask} onOpen={openRecord} />
-              <ChangesCard changes={home.changes} />
+              <AttentionCard attention={board.attention} tab={tab} onTab={setTab} onDone={closeTask} onOpen={openRecord} />
+              <ChangesCard changes={board.changes} />
             </div>
           </div>
-          <Activity home={home} />
-          <HowItWorks home={home} open={how.open} step={how.step} onChange={onHow} />
+          <Activity home={board} />
+          <HowItWorks home={board} open={how.open} step={how.step} onChange={onHow} />
           <footer />
         </>
       ) : (

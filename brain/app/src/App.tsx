@@ -14,7 +14,7 @@ import { go, pageOf, parseHash, toHash, type Route } from "./route";
 // Граф с Three.js — отдельный файл сборки: грузится при первом открытии раздела.
 const GraphPage = lazy(() => import("./pages/GraphPage"));
 
-export type AttTab = "overdue" | "open" | "stale" | "suggested" | "priorities";
+export type AttTab = "overdue" | "open" | "priorities";
 export type Step = "sources" | "records" | "facts" | "topics";
 
 export function App() {
