@@ -3,6 +3,7 @@ import type { BaseFilters } from "./route";
 export type Fact = {
   id: number; topic: string; type: string; text: string; valid_from: string;
   due: string | null; overdue_days: number; age_days: number; records: number[];
+  source?: "notion"; focus?: boolean;
 };
 export type Change = {
   id: number; topic: string; text: string; kind: "replaced" | "done" | "cancelled" | "decision";
@@ -23,7 +24,7 @@ export type Sync = {
 export type Home = {
   generated_at: string;
   counts: { sources_on: number; sources_all: number; records: number; knowledge: number; facts: number; topics: number };
-  attention: { overdue: Fact[]; open: Fact[]; stale: Fact[]; priorities: Fact[] };
+  attention: { overdue: Fact[]; open: Fact[]; stale: Fact[]; suggested: Fact[]; priorities: Fact[] };
   changes: { total: number; items: Change[] };
   work: { records: number; projects: number; items: { key: string; name: string; count: number; last_title: string; topic: string | null }[] };
   weekly: { week: string; count: number }[];

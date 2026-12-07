@@ -171,9 +171,32 @@ class HomeTests(unittest.TestCase):
             "id": self.ids["overdue"], "topic": "Клуб", "type": "task", "text": "Выложить пост",
             "valid_from": "2026-11-20T10:00:00Z", "due": "2026-11-25", "overdue_days": 3, "age_days": 8,
             "records": [self.a]})
-        self.assertEqual([f["id"] for f in att["open"]], [self.ids["open"]])
+        self.assertEqual(att["open"], [])
+        self.assertEqual([f["id"] for f in att["suggested"]], [self.ids["open"]])
         self.assertEqual(att["stale"], [])
         self.assertEqual([f["id"] for f in att["priorities"]], [self.ids["priority"]])
+
+    def test_notion_status_controls_attention_without_a_summary(self):
+        def notion(ext, title, body, date="2026-11-27T09:00:00Z"):
+            db.upsert(self.conn, Record("notion", ext, title, body, date, kind="document"))
+            return self.conn.execute("SELECT id FROM records WHERE source='notion' AND external_id=?", (ext,)).fetchone()[0]
+
+        active = notion("active", "Монтаж", "Статус: В процессе\nФокус: Неделя\nПриоритет: Средний\nDeadline: 2026-11-25")
+        closed = notion("closed", "Готовый макет", "Статус: Готово\nОтветственный: Тест")
+        note = notion("prose", "Статья про работу", "Статус: В процессе\n\nПроизвольный текст")
+        club = facts.find_topic(self.conn, "Клуб")
+        inferred = facts.add_fact(self.conn, club["id"], "task", "Закончить макет", "2026-11-27T10:00:00Z",
+                                  "model", record_id=closed)
+        confirmed = facts.add_fact(self.conn, club["id"], "task", "Подтверждённое дело", "2026-11-27T10:00:00Z", "human")
+        att = views.attention(self.conn, self.cfg, NOW)
+        self.assertEqual([(f["id"], f.get("source")) for f in att["open"]], [(confirmed, None), (active, "notion")])
+        self.assertEqual([f["id"] for f in att["overdue"]], [self.ids["overdue"], active])
+        self.assertEqual([f["id"] for f in att["suggested"]], [self.ids["open"]])
+        self.assertNotIn((note, "notion"), [(f["id"], f.get("source")) for f in att["open"]])
+        self.assertEqual(facts.get_fact(self.conn, inferred)["status"], "active")
+
+        notion("active", "Монтаж", "Статус: Готово\nФокус: Неделя\nПриоритет: Средний", "2026-11-28T09:00:00Z")
+        self.assertEqual([f["id"] for f in views.attention(self.conn, self.cfg, NOW)["open"]], [confirmed])
 
     def test_task_without_mentions_for_long_goes_to_stale(self):
         old = facts.add_fact(self.conn, facts.find_topic(self.conn, "Клуб")["id"], "task", "Старое дело",

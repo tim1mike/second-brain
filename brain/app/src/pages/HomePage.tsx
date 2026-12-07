@@ -37,7 +37,7 @@ export function HomePage({ sync, query, how, onHow, notify, openRecord }: {
       setError(null);
       if (!picked.current) {
         picked.current = true;
-        setTab(data.attention.overdue.length ? "overdue" : "open");
+        setTab(data.attention.open.length ? "open" : data.attention.overdue.length ? "overdue" : "open");
       }
     } catch (e) {
       setError(message(e));
@@ -57,9 +57,9 @@ export function HomePage({ sync, query, how, onHow, notify, openRecord }: {
 
   // «Готово»: задача сразу уходит из списка; не получилось — возвращаем и говорим об этом.
   const closeTask = async (fact: Fact) => {
-    const without = (list: Fact[]) => list.filter((f) => f.id !== fact.id);
+    const without = (list: Fact[]) => list.filter((f) => f.source === "notion" || f.id !== fact.id);
     setHome((h) => h && {
-      ...h, attention: { ...h.attention, overdue: without(h.attention.overdue), open: without(h.attention.open), stale: without(h.attention.stale) },
+      ...h, attention: { ...h.attention, overdue: without(h.attention.overdue), open: without(h.attention.open), stale: without(h.attention.stale), suggested: without(h.attention.suggested) },
     });
     try {
       await api.setStatus(fact.id, "done");
@@ -89,7 +89,7 @@ export function HomePage({ sync, query, how, onHow, notify, openRecord }: {
           <div className="section rise">
             <div className="sec-head"><h2>Сейчас</h2></div>
             <div className="grid cols-2-1">
-              <AttentionCard attention={home.attention} tab={tab} onTab={setTab} onDone={closeTask} />
+              <AttentionCard attention={home.attention} tab={tab} onTab={setTab} onDone={closeTask} onOpen={openRecord} />
               <ChangesCard changes={home.changes} />
             </div>
           </div>

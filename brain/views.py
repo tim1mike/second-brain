@@ -41,21 +41,82 @@ def fact_json(conn: sqlite3.Connection, f, now: Optional[datetime] = None) -> di
             "age_days": int(age_days(f["valid_from"], _now(now))), "records": records}
 
 
+# Notion экспортирует свойства страницы отдельным абзацем перед её Markdown.
+NOTION_IN_PROGRESS = {"в процессе", "в работе", "in progress"}
+NOTION_COMPLETE = {"готово", "done", "complete", "completed", "завершено", "отменено", "архив"}
+
+
+def _notion_tasks(conn: sqlite3.Connection, now: Optional[datetime]) -> tuple:
+    rows = conn.execute(
+        """SELECT id, external_id, title, body, updated_at FROM records
+           WHERE source = 'notion' ORDER BY updated_at DESC, id DESC"""
+    ).fetchall()
+    titles = {r["external_id"].replace("-", "").lower(): r["title"] for r in rows}
+    active, completed = [], set()
+    for r in rows:
+        properties = {}
+        for line in r["body"].partition("\n\n")[0].splitlines():
+            key, separator, value = line.partition(": ")
+            if not separator:
+                break
+            properties[key.strip().casefold()] = value.strip()
+        status = (properties.get("статус") or properties.get("status") or "").casefold()
+        # Не принимай случайное совпадение в тексте заметки за свойства задачи.
+        if not properties.keys() & {"проект", "project", "parent task", "дедлайн", "deadline",
+                                    "due", "ответственный", "assignee", "приоритет", "priority",
+                                    "порядок", "created time", "создано"}:
+            continue
+        if status in NOTION_COMPLETE:
+            completed.add(r["id"])
+        if status not in NOTION_IN_PROGRESS:
+            continue
+        relation = properties.get("проект") or properties.get("project") or properties.get("parent task") or ""
+        project = re.search(r"https://www\.notion\.so/([0-9a-f-]{32,36})", relation, re.I)
+        topic = titles.get(project[1].replace("-", "").lower()) if project else None
+        due = properties.get("дедлайн") or properties.get("deadline") or properties.get("due") or ""
+        due = due[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", due) else None
+        focus = (properties.get("фокус") or properties.get("focus") or "").casefold()
+        active.append({
+            "id": r["id"], "topic": topic or "Notion", "type": "task", "text": r["title"],
+            "valid_from": r["updated_at"], "due": due,
+            "overdue_days": pages.overdue_days({"type": "task", "status": "active", "due": due}, now),
+            "age_days": int(age_days(r["updated_at"], _now(now))), "records": [r["id"]],
+            "source": "notion", "focus": focus in {"неделя", "week"},
+        })
+    active.sort(key=lambda task: not task["focus"])
+    return active, completed
+
+
 def attention(conn: sqlite3.Connection, cfg: dict, now: Optional[datetime] = None) -> dict:
-    """Открытые задачи и договорённости — так же, как на странице open_items, и свежие приоритеты."""
+    """На главной «В работе» опирается на подтверждение человека или статус Notion."""
     stale_days = int(cfg["knowledge"]["stale_days"])
     rows = pages.open_sorted(pages._facts(conn, "f.status = 'active' AND f.type IN ('task', 'agreement')"))
     priorities = [f for f in pages._facts(conn, "f.status = 'active' AND f.type = 'priority'")
                   if not pages.is_stale(f, now, stale_days)]
-
-    def to_json(items) -> List[dict]:
-        return [fact_json(conn, f, now) for f in items]
+    notion, completed = _notion_tasks(conn, now)
+    open_rows, overdue, stale, suggested = [], [], [], []
+    for row in rows:
+        fact = fact_json(conn, row, now)
+        if row["author"] == "model" and completed:
+            source_ids = {r[0] for r in conn.execute(
+                "SELECT record_id FROM fact_sources WHERE fact_id = ?", (row["id"],))}
+            if source_ids and completed.issuperset(source_ids):
+                continue
+        if fact["overdue_days"]:
+            overdue.append(fact)
+        elif pages.is_stale(row, now, stale_days):
+            stale.append(fact)
+        elif row["author"] == "model":
+            suggested.append(fact)
+        else:
+            open_rows.append(fact)
 
     return {
-        "overdue": to_json(f for f in rows if pages.overdue_days(f, now)),
-        "open": to_json(f for f in rows if not pages.overdue_days(f, now) and not pages.is_stale(f, now, stale_days)),
-        "stale": to_json(f for f in rows if pages.is_stale(f, now, stale_days)),
-        "priorities": to_json(priorities),
+        "overdue": overdue + [task for task in notion if task["overdue_days"]],
+        "open": open_rows + notion,
+        "stale": stale,
+        "suggested": suggested,
+        "priorities": [fact_json(conn, f, now) for f in priorities],
     }
 
 
