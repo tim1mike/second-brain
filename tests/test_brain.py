@@ -297,9 +297,9 @@ class RegistryTests(unittest.TestCase):
     def test_every_connector_is_described(self):
         reg = connectors.registry()
         self.assertEqual([r["source"] for r in reg],
-                         ["claude_code", "codex", "chatgpt", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram", "dropbox"])
+                         ["claude_code", "codex", "chatgpt", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram", "dropbox", "spotify"])
         self.assertEqual([r["connector"] for r in reg],
-                         ["claude_code", "codex", "chatgpt_export", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram", "dropbox"])
+                         ["claude_code", "codex", "chatgpt_export", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram", "dropbox", "spotify"])
         for r in reg:
             self.assertTrue(r["title"] and r["about"], r)
         types = {r["source"]: r["type"] for r in reg}

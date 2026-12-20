@@ -306,6 +306,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--limit", type=int, help="сколько записей пересказать за запуск")
     s.set_defaults(func=cmd_sync)
 
+    def spotify_auth(args, cfg):
+        from .connectors.spotify_api import authorize
+        authorize(args.client_id)
+        return 0
+
+    s = sub.add_parser("spotify-auth", help="разрешить фоновое чтение своей библиотеки Spotify")
+    s.add_argument("client_id", help="Client ID из Spotify Developer Dashboard")
+    s.set_defaults(func=spotify_auth)
+
     s = sub.add_parser("summarize", help="пересказать записи из очереди")
     s.add_argument("--limit", type=int)
     s.set_defaults(func=cmd_summarize)

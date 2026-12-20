@@ -72,6 +72,7 @@ DEFAULTS = {
             "idle_minutes": 30,
         },
         "chatgpt_export": {"enabled": True, "idle_minutes": 1},
+        "spotify": {"enabled": False, "every_minutes": 60, "idle_minutes": 1, "summarize": False, "client_id": ""},
         "dropbox": {
             "enabled": False,
             "roots": [],

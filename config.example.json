@@ -21,6 +21,7 @@
     "codex": {"enabled": true},
     "kimi": {"enabled": true},
     "chatgpt_export": {"enabled": true},
+    "spotify": {"enabled": false, "idle_minutes": 1, "summarize": false},
     "github": {"enabled": true, "every_minutes": 60, "backfill_days": 730, "exclude_repos": []},
     "gmail": {"enabled": false, "address": "", "additional_accounts": [], "every_minutes": 15, "backfill_days": 730, "summarize": true},
     "yandex_mail": {"enabled": false, "address": "", "every_minutes": 15, "backfill_days": 730, "summarize": true},
