@@ -26,9 +26,10 @@ REDIRECT = "http://127.0.0.1:8766" + CALLBACK
 
 
 class HTTPFailure(RuntimeError):
-    def __init__(self, code):
+    def __init__(self, code, reason=""):
         self.code = code
-        super().__init__(f"Spotify: HTTP {code}")
+        detail = f" — {reason}" if reason else ""
+        super().__init__(f"Spotify: HTTP {code}{detail}")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -49,8 +50,21 @@ def request(url, *, token=None, fields=None):
             data = json.load(result)
     except urllib.error.HTTPError as exc:
         code = exc.code
+        body = exc.read(8192).decode("utf-8", "replace").casefold()
         exc.close()
-        raise HTTPFailure(code) from None
+        reason = ""
+        if code == 403:
+            if "not registered" in body or "allowlist" in body:
+                reason = "аккаунт не зарегистрирован в User Management приложения"
+            elif "premium" in body:
+                reason = "Spotify требует Premium для владельца приложения"
+            elif "scope" in body:
+                reason = "не хватает разрешений OAuth"
+            elif "country" in body or "region" in body:
+                reason = "ограничение региона"
+            else:
+                reason = "доступ отклонён, проверь аккаунт владельца и настройки приложения"
+        raise HTTPFailure(code, reason) from None
     if not isinstance(data, dict):
         raise RuntimeError("Spotify: неожиданный ответ API")
     return data
@@ -61,7 +75,24 @@ def connected(settings):
     return bool(client_id and secret_store.exists(SERVICE, client_id))
 
 
-def authorize(client_id):
+def account_identity(profile):
+    account_id = profile.get("account_id") or profile.get("id")
+    if not account_id:
+        raise RuntimeError("Spotify: API не вернул идентификатор аккаунта")
+    return str(account_id)
+
+
+def verify_account(profile, expected_name=None, expected_id=None):
+    account_id = account_identity(profile)
+    name = str(profile.get("display_name") or "")
+    if expected_id and account_id != expected_id:
+        raise RuntimeError("Spotify: авторизован другой аккаунт")
+    if expected_name and expected_name.strip().casefold() not in (name.strip().casefold(), account_id.casefold()):
+        raise RuntimeError(f"Spotify: авторизован профиль «{name}», ожидается «{expected_name}»")
+    return account_id
+
+
+def authorize(client_id, account=None):
     if not client_id.isalnum():
         raise ValueError("Spotify: неверный Client ID")
     verifier = secrets.token_urlsafe(64)
@@ -88,7 +119,7 @@ def authorize(client_id):
     url = "https://accounts.spotify.com/authorize?" + urllib.parse.urlencode({
         "response_type": "code", "client_id": client_id, "scope": SCOPES,
         "redirect_uri": REDIRECT, "state": state,
-        "code_challenge_method": "S256", "code_challenge": challenge,
+        "code_challenge_method": "S256", "code_challenge": challenge, "show_dialog": "true",
     })
     with HTTPServer(("127.0.0.1", 8766), Callback) as server:
         print("Подтверди доступ в браузере.", flush=True)
@@ -105,10 +136,16 @@ def authorize(client_id):
         raise RuntimeError("Spotify: не получен токен обновления")
     if not set(SCOPES.split()).issubset(set(data.get("scope", "").split())):
         raise RuntimeError("Spotify: разрешены не все запрошенные права чтения")
-    SpotifyAPI(data["access_token"]).get("/me/playlists?limit=1")
+    api = SpotifyAPI(data["access_token"])
+    profile = api.get("/me")
+    old = config.load()["sources"]["spotify"]
+    expected_id = old.get("account_id") if not account else None
+    account_id = verify_account(profile, expected_name=account, expected_id=expected_id)
+    api.get("/me/playlists?limit=1")
     secret_store.put(SERVICE, client_id, data["refresh_token"])
-    config.save_sources({"spotify": {"enabled": True, "client_id": client_id, "summarize": False}})
-    print("Spotify авторизован.")
+    config.save_sources({"spotify": {"enabled": True, "client_id": client_id, "summarize": False,
+                                    "account_id": account_id, "account_name": profile.get("display_name") or ""}})
+    print(f"Spotify авторизован: {profile.get('display_name') or account_id}.")
 
 
 class SpotifyAPI:
@@ -125,7 +162,10 @@ class SpotifyAPI:
             secret_store.put(SERVICE, client_id, result["refresh_token"])
         if not result.get("access_token"):
             raise RuntimeError("Spotify: нет access token")
-        return cls(result["access_token"])
+        api = cls(result["access_token"])
+        if settings.get("account_id"):
+            verify_account(api.get("/me"), expected_id=settings["account_id"])
+        return api
 
     def get(self, path):
         url = API + path if path.startswith("/") else path

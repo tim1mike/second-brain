@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from brain import config, connectors, db, sync
-from brain.connectors.spotify_api import SpotifyAPI
+from brain.connectors.spotify_api import SpotifyAPI, verify_account
 
 
 class SpotifyTests(unittest.TestCase):
@@ -49,6 +49,14 @@ class SpotifyTests(unittest.TestCase):
         self.assertEqual(len(records), 3)
         self.assertIn("Song", records[-1].body)
         self.assertEqual(records[-1].location, "https://open.spotify.com/playlist/P")
+
+    def test_account_guard(self):
+        profile = {"display_name": "Example", "account_id": "accountA", "id": "legacy"}
+        self.assertEqual(verify_account(profile, expected_name="example"), "accountA")
+        with self.assertRaises(RuntimeError):
+            verify_account(profile, expected_name="other")
+        with self.assertRaises(RuntimeError):
+            verify_account(profile, expected_id="accountB")
 
     def test_registry(self):
         self.assertEqual(connectors.source_names()["spotify"], "Spotify")
