@@ -65,6 +65,7 @@ function SourceCard({ source, on, first, onToggle, onSaved }: {
         <Switch aria-label={source.title} checked={on} onCheckedChange={toggle} />
         <div><div className="t">{source.title}</div>{status}</div>
         <span className="sp" />
+        {"secondBrainAccess" in window && <a href={`secondbrain://access/${source.source}`}>Доступ</a>}
         {on && body && !open && (
           <button className="btn ghost sm" type="button" onClick={() => setOpen(true)}>
             {check?.ok ? "✓ проверено" : ready(source) || source.fields.length === 0 ? "Подробнее" : "Настроить"}

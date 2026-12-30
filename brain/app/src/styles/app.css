@@ -532,3 +532,7 @@ body.graph-on { overflow: hidden; }
   .gfoot .glegend { display: none; }
   .gpop { left: auto; right: 0; }
 }
+
+#attention .card-head { flex-wrap: wrap; }
+#attention .chips { display:flex; flex-wrap:wrap; gap:6px; }
+#attention .chips button { min-height:28px; }

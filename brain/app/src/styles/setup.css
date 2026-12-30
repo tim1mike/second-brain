@@ -92,3 +92,32 @@
   .su-row, .su-head, .su-cmd, .su-acts { flex-wrap: wrap; }
   .su-step pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
+/* Desktop overview and preference navigation */
+.daybar, .prefs { display:flex;align-items:center;flex-wrap:wrap;gap:10px }
+.daybar { justify-content:space-between;padding:26px 0 10px;font-size:14px;color:var(--ink-muted) }
+.daybar span:first-letter { text-transform:uppercase }
+.daybar a { color:var(--accent-text);text-decoration:none;padding:5px 0 }
+.daybar a.needs { color:var(--danger) }
+.daybar a:hover,#changes a.topic:hover { text-decoration:underline }
+.daybar + .hero { display:grid;grid-template-columns:auto 1fr;gap:8px 24px;align-items:center;max-width:none;text-align:left;padding:0;margin:0 }
+.daybar + .hero h1 { font-size:30px }
+.daybar + .hero .sub { margin:0;text-align:right;font-size:13px }
+.daybar + .hero .finder,.daybar + .hero .quick { grid-column:1/-1;margin-top:8px;justify-content:flex-start;max-width:none;width:100% }
+.daybar + .hero .finder input { border-radius:16px }
+#attention,#changes { min-width:0;align-self:start }
+#attention .card-head { gap:12px }
+#attention .chips { width:100% }
+#attention .chips button { height:auto;min-height:32px;padding:5px 10px }
+#changes a.topic { color:var(--accent-text); text-decoration:none }
+.setup:has([data-section]) { max-width:940px;padding-bottom:48px }
+.setup:has([data-section]) .crumbs,.setup:has([data-section]) .lede,.su-steps[data-section] .su-n { display:none }
+.prefs { gap:5px;margin-bottom:20px;border-bottom:1px solid var(--hair);padding-bottom:10px }
+.prefs button { background:transparent;color:var(--ink-muted);font:inherit;font-size:14px;padding:9px 13px;border:0;border-radius:10px;cursor:pointer }
+.prefs button:hover { background:var(--glass-strong);color:var(--ink) }
+.prefs button[aria-pressed=true] { background:var(--accent-soft);color:var(--accent-text);font-weight:600 }
+.su-steps[data-section] .su-lead { margin-left:0 }
+.su-steps[data-section] > .su-step { display:none }
+.su-steps[data-section=src] #s-src,.su-steps[data-section=auto] #s-auto,.su-steps[data-section=model] #s-model,.su-steps[data-section=mcp] #s-mcp,.su-steps[data-section=know] #s-know,.su-steps[data-section=brief] #s-brief { display:block }
+#s-brief h2 { font-size:18px }
+#s-brief p { margin:12px 0 18px;color:var(--ink-muted) }
+@media(max-width:760px) { .daybar + .hero { grid-template-columns:1fr } .daybar + .hero .sub { text-align:left } .prefs button { padding:8px 10px } }

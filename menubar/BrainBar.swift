@@ -345,7 +345,7 @@ final class BrainBar: NSObject, NSMenuDelegate {
         processor.view = processorView
         self.processorView = processorView
         settings.addItem(processor)
-        command("Модель и провайдер…", #selector(openModelSettings), icon: "sparkles", key: ",", in: settings)
+        command("Модель и провайдер…", #selector(openModelSettings), icon: "sparkles", in: settings)
         settings.addItem(.separator())
         command("Запускать при входе", #selector(toggleLogin), icon: "person.crop.circle", in: settings).state =
             SMAppService.mainApp.status == .enabled ? .on : .off

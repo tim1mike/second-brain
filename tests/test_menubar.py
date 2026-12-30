@@ -29,7 +29,8 @@ class MenubarTests(unittest.TestCase):
         cls.binary = bundle / "MacOS" / "SecondBrain"
         subprocess.run(["xcrun", "swiftc", "-swift-version", "5", "-parse-as-library",
                         "-module-cache-path", str(cls.tmp / "cache"), "-o", str(cls.binary),
-                        str(source / "Desktop.swift"), str(source / "Briefing.swift"), str(source / "BrainBar.swift"), str(source / "MenuViews.swift"),
+                        "-D", "DESKTOP", str(source.parent / "maintenance/AppleReader.swift"),
+                        str(source / "SourceAccess.swift"), str(source / "Desktop.swift"), str(source / "Briefing.swift"), str(source / "BrainBar.swift"), str(source / "MenuViews.swift"),
                         str(source / "ModelSettings.swift")],
                        check=True, capture_output=True, timeout=120)
 

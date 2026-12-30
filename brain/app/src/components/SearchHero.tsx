@@ -89,13 +89,13 @@ export function SearchHero({ home, query = "", onOpen }: { home: Home; query?: s
 
   return (
     <div className="hero rise">
-      <h1>Что вспомнить?</h1>
+      <h1>Сегодня</h1>
       <p className="sub">
-        {words(c.records, RECORDS)} · Источники с записями {c.sources_on}{c.archive > 0 && ` · Локальный архив ${n(c.archive)}`}
+        {words(c.records, RECORDS)} · Источников с записями: {c.sources_on}{c.archive > 0 && ` · Из них в локальном архиве: ${n(c.archive)}`}
       </p>
       <div className="finder" id="finder" role="search" ref={box}>
         <Icon name="search" />
-        <input id="q" ref={input} type="search" autoComplete="off" placeholder="Например: рилс субтитры" aria-label="Поиск по базе"
+        <input id="q" ref={input} type="search" autoComplete="off" placeholder="Поиск по записям, темам и решениям" aria-label="Поиск по базе"
           value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={onKey} />
         <kbd>/</kbd>
         {open && text && (

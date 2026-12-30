@@ -12,13 +12,16 @@ from ..timeutil import now_iso, to_iso
 
 class Apple(ApiConnector):
     default_every_minutes = 60
-    setup_help = "Разреши чтение на Mac в Privacy & Security > Automation. Пересказ по умолчанию выключен."
+    setup_help = "Проверь доступ через меню Second Brain → Доступ к источникам."
     empty_hint = setup_help
 
     def read(self):
         native = self.app == "Calendar"
         command = ([str(Path(__file__).with_name("AppleReader")), self.app] if native else
                    ["/usr/bin/osascript", "-l", "JavaScript", str(Path(__file__).with_suffix(".js")), self.app])
+        resources = Path(__file__).resolve().parents[2]
+        if native and (resources / ".second-brain-runtime").is_file():
+            command = [str(resources.parent / "MacOS/SecondBrain"), "--read-calendar"]
         try:
             result = subprocess.run(command, capture_output=True, text=True, timeout=180, check=True)
             data = json.loads(result.stdout)
@@ -71,7 +74,7 @@ class Apple(ApiConnector):
 class Calendar(Apple):
     name = source = "apple_calendar"
     app = "Calendar"
-    setup_help = empty_hint = "Проверь доступ в System Settings > Privacy & Security > Calendars."
+    setup_help = empty_hint = "Проверь доступ через меню Second Brain → Доступ к источникам → Apple Calendar"
     title = "Apple Calendar"
     about = "События календаря, включая повторы"
 

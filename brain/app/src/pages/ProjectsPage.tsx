@@ -41,8 +41,12 @@ function Card({ topic }: { topic: TopicCard }) {
 export function ProjectsPage() {
   const [data, setData] = useState<TopicList | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [kind, setKind] = useState("project");
-  const [q, setQ] = useState("");
+  const [kind, setKind] = useState(() => sessionStorage.getItem("projectKind") || "project");
+  const [q, setQ] = useState(() => sessionStorage.getItem("projectQuery") || "");
+  useEffect(() => {
+    sessionStorage.setItem("projectKind", kind);
+    sessionStorage.setItem("projectQuery", q);
+  }, [kind, q]);
 
   useEffect(() => {
     api.topics().then((d) => { setData(d); setError(null); }).catch((e) => setError(message(e)));

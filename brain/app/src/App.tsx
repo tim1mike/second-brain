@@ -14,7 +14,7 @@ import { go, pageOf, parseHash, toHash, type Route } from "./route";
 // Граф с Three.js — отдельный файл сборки: грузится при первом открытии раздела.
 const GraphPage = lazy(() => import("./pages/GraphPage"));
 
-export type AttTab = "overdue" | "open" | "priorities";
+export type AttTab = "overdue" | "open" | "suggested" | "stale" | "priorities";
 export type Step = "sources" | "records" | "facts" | "topics";
 
 export function App() {
@@ -58,7 +58,7 @@ export function App() {
     setRoute({ ...route, record: null });
   };
   // Метка синхронизации в шапке ведёт к источникам в «Базе».
-  const toSources = () => go("#base");
+  const toSources = () => { sessionStorage.setItem("showSources","1"); go("#base"); window.dispatchEvent(new Event("source-details")); };
 
   return (
     <>

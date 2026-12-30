@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { SourceRow, Sources, Sync } from "../api";
 import { dm, hm, n, RECORDS, sourceColor, words } from "../format";
 
@@ -30,6 +31,19 @@ function State({ s }: { s: SourceRow }) {
 export function SourcesCard({ data, run, starting, onSync }: {
   data: Sources; run: Sync | null; starting: boolean; onSync: () => void;
 }) {
+  useEffect(() => {
+    const reveal = () => {
+      if (!sessionStorage.getItem("showSources")) return;
+      const details = document.getElementById("srcdet");
+      if (!details) return;
+      sessionStorage.removeItem("showSources");
+      details.setAttribute("open", "");
+      requestAnimationFrame(() => details.querySelector("summary")?.focus());
+    };
+    reveal();
+    window.addEventListener("source-details", reveal);
+    return () => window.removeEventListener("source-details", reveal);
+  }, []);
   const keys = data.items.map((s) => ({ source: s.source }));
   const updated = data.items.filter((s) => s.last_success && !s.error).length;
   const errors = data.items.filter((s) => s.error);
@@ -42,7 +56,7 @@ export function SourcesCard({ data, run, starting, onSync }: {
         <div className="sgroup">
           <div className="srcdots">{data.items.map((s) => <span key={s.source} className={dot(s)} title={s.title} />)}</div>
           <span className="txt" role="status">
-            <b>Успешно обновлены {updated} из {data.items.length}</b>
+            <b>Последняя проверка успешна у {updated} из {data.items.length}</b>
             {errors.length > 0 && <> · <span className="warn">ошибка: {errors.map((s) => s.title).join(", ")}</span></>}
             {" · "}{data.pending ? `в очереди пересказа ${words(data.pending, RECORDS)}` : "очередь пересказа пуста"}
             {run?.finished_at && ` · последний цикл ${dm(run.finished_at)}, ${hm(run.finished_at)}`}
@@ -58,7 +72,10 @@ export function SourcesCard({ data, run, starting, onSync }: {
               {[...data.items].sort((a, b) => Number(!!b.error) - Number(!!a.error)).map((s) => (
                 <tr key={s.source}>
                   <td><span className={dot(s)} style={s.records && !s.error ? { background: sourceColor(keys, s.source) } : undefined} /> {s.title}</td>
-                  <td><State s={s} /></td>
+                  <td><State s={s} />
+                    {s.source !== "legacy" && s.error && "secondBrainAccess" in window &&
+                      <div><a href={`secondbrain://access/${s.source === "chatgpt" ? "chatgpt_export" : s.source}`}>Настроить доступ…</a></div>}
+                  </td>
                   <td className="num">{n(s.records)}</td>
                   <td className="num opt">{s.week ? `+${n(s.week)}` : "—"}</td>
                   <td className="num opt">{s.nocard ? n(s.nocard) : "—"}</td>

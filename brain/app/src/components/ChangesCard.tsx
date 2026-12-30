@@ -8,9 +8,9 @@ const KIND: Record<Change["kind"], [string, string]> = {
 const LIMIT = 4;
 
 export function ChangesCard({ changes }: { changes: Home["changes"] }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? changes.items : changes.items.slice(0, LIMIT);
-  const hidden = changes.total - changes.items.length; // сервер отдаёт первые 20
+  const [limit, setLimit] = useState(LIMIT);
+  const shown = changes.items.slice(0, limit);
+  const hidden = changes.total - changes.items.length;
 
   return (
     <div className="card glass" id="changes">
@@ -26,16 +26,16 @@ export function ChangesCard({ changes }: { changes: Home["changes"] }) {
               <p>{c.text}</p>
               <div className="meta">
                 <span className={`pill ${KIND[c.kind][1]}`.trim()}>{KIND[c.kind][0]}</span>
-                <span className="topic">{c.topic}</span>
+                <a className="topic" href={"#topic/"+encodeURIComponent(c.topic)}>{c.topic}</a>
                 {c.old_text && <span>было: {c.old_text}</span>}
               </div>
             </div>
           </div>
         ))}
-        {!all && changes.items.length > LIMIT && (
-          <button className="more" type="button" onClick={() => setAll(true)}>Показать ещё {changes.items.length - LIMIT}</button>
+        {changes.items.length > limit && (
+          <button className="more" type="button" onClick={() => setLimit(limit + 10)}>Показать еще {Math.min(10,changes.items.length - limit)}</button>
         )}
-        {all && hidden > 0 && <p className="empty">И ещё {hidden} — на страницах тем.</p>}
+        {limit >= changes.items.length && hidden > 0 && <p className="empty">И ещё {hidden} — на страницах тем.</p>}
       </div>
     </div>
   );

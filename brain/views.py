@@ -19,7 +19,7 @@ from .timeutil import age_days, parse
 
 ISO = "%Y-%m-%dT%H:%M:%SZ"
 WEEKS, WORK_DAYS = 12, 7
-WORK_LIMIT, CHANGES_LIMIT, TOPICS_LIMIT, WEEK_TOPICS = 5, 20, 8, 7
+WORK_LIMIT, TOPICS_LIMIT, WEEK_TOPICS = 5, 8, 7
 ATOM_TYPES = ("decision", "todo", "fix", "command", "error", "fact")
 SEARCH_CAP = 200   # больше поиск не ранжирует; панель показывает «200+»
 SEARCH_PAGE = 50
@@ -159,7 +159,7 @@ def work(conn: sqlite3.Connection, now: Optional[datetime] = None) -> dict:
     total = 0
     for r in conn.execute(
             """SELECT project, COALESCE(ai_title, title) AS title FROM records
-               WHERE updated_at > ? ORDER BY updated_at DESC""", (_since(WORK_DAYS, now),)):
+               WHERE updated_at > ? AND updated_at <= ? ORDER BY updated_at DESC""", (_since(WORK_DAYS, now), _since(0, now))):
         total += 1
         key, name = projects.project_key(r["project"])
         if not key:
@@ -181,7 +181,7 @@ def weekly(conn: sqlite3.Connection, now: Optional[datetime] = None) -> List[dic
     starts = [monday - timedelta(weeks=i) for i in range(WEEKS - 1, -1, -1)]
     since = datetime.combine(starts[0], datetime.min.time(), timezone.utc).strftime(ISO)
     count: Counter = Counter()
-    for (updated,) in conn.execute("SELECT updated_at FROM records WHERE updated_at >= ?", (since,)):
+    for (updated,) in conn.execute("SELECT updated_at FROM records WHERE updated_at >= ? AND updated_at <= ?", (since, _since(0, now))):
         dt = parse(updated)
         if dt is not None:
             day = dt.date()
@@ -191,8 +191,8 @@ def weekly(conn: sqlite3.Connection, now: Optional[datetime] = None) -> List[dic
 
 def sources(conn: sqlite3.Connection, cfg: dict, now: Optional[datetime] = None) -> List[dict]:
     total = dict(conn.execute("SELECT source, COUNT(*) FROM records GROUP BY source").fetchall())
-    week = dict(conn.execute("SELECT source, COUNT(*) FROM records WHERE updated_at > ? GROUP BY source",
-                             (_since(WORK_DAYS, now),)).fetchall())
+    week = dict(conn.execute("SELECT source, COUNT(*) FROM records WHERE updated_at > ? AND updated_at <= ? GROUP BY source",
+                             (_since(WORK_DAYS, now), _since(0, now))).fetchall())
     # sync_state ведётся по имени коннектора, записи — по источнику (connectors.registry).
     errors = dict(conn.execute("SELECT source, last_error FROM sync_state WHERE last_error IS NOT NULL").fetchall())
     silent = {s["source"]: s["silent_days"] for s in health.sources(conn, now)}
@@ -209,7 +209,7 @@ def week_topics(conn: sqlite3.Connection, cfg: dict, now: Optional[datetime] = N
     темы, поэтому общие слова вроде «Claude Code» не вытесняют конкретные. Без него — все ключевые слова."""
     since = _since(WORK_DAYS, now)
     if known is not None:
-        shown = Counter(t for (rid,) in conn.execute("SELECT id FROM records WHERE updated_at > ?", (since,))
+        shown = Counter(t for (rid,) in conn.execute("SELECT id FROM records WHERE updated_at > ? AND updated_at <= ?", (since, _since(0, now)))
                         for t in known.shown.get(rid, []))
         return [t for t, c in shown.most_common(WEEK_TOPICS) if c >= 2]
     banned = {topics.normalize(s) for s in (cfg.get("topic_stopwords") or ())}
@@ -217,7 +217,7 @@ def week_topics(conn: sqlite3.Connection, cfg: dict, now: Optional[datetime] = N
     display: Dict[str, str] = {}
     for r in conn.execute(
             """SELECT keywords, COALESCE(ai_title, title) AS title FROM records
-               WHERE updated_at > ? AND keywords IS NOT NULL AND keywords != ''""", (since,)):
+               WHERE updated_at > ? AND updated_at <= ? AND keywords IS NOT NULL AND keywords != ''""", (since, _since(0, now))):
         for key, word in topics.record_topics(r["keywords"], r["title"]):
             if key not in banned:
                 count[key] += 1
@@ -251,7 +251,7 @@ def home(conn: sqlite3.Connection, cfg: dict, now: Optional[datetime] = None,
         "generated_at": _now(now).strftime(ISO),
         "counts": counts(conn, cfg, stats["total"]),
         "attention": attention(conn, cfg, now),
-        "changes": {"total": len(changed), "items": changed[:CHANGES_LIMIT]},
+        "changes": {"total": len(changed), "items": changed},
         "work": work(conn, now),
         "weekly": weekly(conn, now),
         "sources": sources(conn, cfg, now),

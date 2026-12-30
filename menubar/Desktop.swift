@@ -1,5 +1,7 @@
 import AppKit
 import WebKit
+import EventKit
+import SwiftUI
 
 @main
 final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler {
@@ -11,10 +13,22 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
     var server: Process?
     var port: Int?
     lazy var briefing = Briefing()
+    @objc func openPreferences() {
+        showWindow()
+        if web.url?.fragment != "setup" {
+            web.evaluateJavaScript("location.hash = 'setup'")
+        }
+    }
+    @objc func goBackPage() { if web.canGoBack { web.goBack() } }
+    @objc func goNextPage() { if web.canGoForward { web.goForward() } }
     @objc func showBriefing() { briefing.show() }
 
     static func main() {
         let args = CommandLine.arguments
+        if args.dropFirst().first == "--read-calendar" {
+            AppleReader.read(EKEventStore())
+            return
+        }
         if args.dropFirst().first == "--scheduled-sync" {
             let tool = Bundle.main.resourceURL!.appendingPathComponent("bin/brain").path
             let process = Process()
@@ -45,6 +59,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         let menu = NSMenu()
         for (title, actions) in [
             ("Second Brain", [("Завершить Second Brain", "terminate:", "q")]),
+            ("Переход", [("Назад", "goBackPage", "["), ("Вперед", "goNextPage", "]")]),
             ("Файл", [("Закрыть окно", "performClose:", "w"), ("Обновить", "reload:", "r")]),
             ("Правка", [("Отменить", "undo:", "z"), ("Вырезать", "cut:", "x"),
                        ("Копировать", "copy:", "c"), ("Вставить", "paste:", "v"),
@@ -55,9 +70,14 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
                 sub.addItem(withTitle: label, action: NSSelectorFromString(selector), keyEquivalent: key)
             }
         }
-        let settings = NSMenuItem(title:"Подсказки…",action:#selector(showBriefing),keyEquivalent:",")
+        let settings = NSMenuItem(title:"Настройки…",action:#selector(openPreferences),keyEquivalent:",")
+        let tips = NSMenuItem(title:"Подсказки…",action:#selector(showBriefing),keyEquivalent:"")
+        tips.target = self
+        menu.items.first?.submenu?.insertItem(tips,at:0)
+        menu.items.first?.submenu?.insertItem(NSMenuItem(title:"О Second Brain",action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)),keyEquivalent:""),at:0)
         settings.target = self
         menu.items.first?.submenu?.insertItem(settings,at:0)
+        menu.items.first?.submenu?.insertItem(accessMenu(), at: 1)
         NSApp.mainMenu = menu
         briefing.start()
         window.title = "Second Brain"
@@ -73,6 +93,142 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         bar.start()
         installStorage()
         start()
+        if CommandLine.arguments.contains("--calendar-setup") { calendarAccess() }
+    }
+
+    var guideTitle = "Apple Calendar"
+    var onAccessReturn: (() -> Void)?
+    var guide: NSPanel?
+    var awaitingSettings = false
+    var working = false
+
+    func step(_ symbol: String, _ title: String, _ hint: String,
+              _ label: String? = nil, action: (() -> Void)? = nil) {
+        step(symbol, title, hint, label, alternate: nil, other: {}, action: action)
+    }
+
+    func step(_ symbol: String, _ title: String, _ hint: String,
+              _ label: String?, alternate: String?,
+              other: @escaping () -> Void, action: (() -> Void)?) {
+        let panel = guide ?? NSPanel(contentRect: NSMakeRect(0, 0, 380, 244),
+            styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        panel.title = guideTitle
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.standardWindowButton(.closeButton)?.isEnabled = !working
+        panel.contentView = NSHostingView(rootView: VStack(spacing: 13) {
+            Image(systemName: symbol).font(.system(size: 36, weight: .light))
+                .foregroundColor(.accentColor).accessibilityHidden(true)
+            Text(title).font(.title2.bold())
+            Text(hint).foregroundColor(.secondary).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if let label = label {
+                HStack {
+                    if let alternate { Button(alternate) { other() }.controlSize(.large) }
+                    Button(label) { action?() }.buttonStyle(.borderedProminent)
+                    .controlSize(.large).keyboardShortcut(.defaultAction)
+                }
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }.padding(24).frame(width: 380, height: 244))
+        if !panel.isVisible { panel.center() }
+        guide = panel
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        if let resume = onAccessReturn {
+            onAccessReturn = nil
+            if guide?.isVisible == true { resume() }
+        }
+        if awaitingSettings {
+            awaitingSettings = false
+            if guide?.isVisible == true { checkCalendar() }
+        }
+    }
+
+    @objc func calendarAccess() {
+        if working { guide?.makeKeyAndOrderFront(nil); return }
+        if AppleReader.canRead {
+            step("calendar.badge.checkmark", "Доступ уже есть", "Можно обновить события в базе.", "Обновить календарь") { [weak self] in self?.syncSource("apple_calendar") }
+        } else { checkCalendar() }
+    }
+
+    private func checkCalendar() {
+        if working { return }
+        if AppleReader.canRead { syncSource("apple_calendar"); return }
+        let status = EKEventStore.authorizationStatus(for: .event)
+        if status == .restricted {
+            step("lock", "Доступ ограничен", "Проверь ограничения «Экранного времени» или обратись к администратору.", "Закрыть") { [weak self] in self?.guide?.close() }
+        } else if status == .denied {
+            calendarSettings()
+        } else {
+            var hint = "В окне macOS нажми «Разрешить». События попадут в локальную базу."
+            if #available(macOS 14, *) {
+                hint = "Выбери «Полный доступ» (Full Access).\nSecond Brain только читает события."
+            }
+            step("calendar", "Подключить календарь", hint, "Запросить доступ") { [weak self] in self?.requestCalendar() }
+        }
+    }
+
+    private func calendarSettings() {
+        step("switch.2", "Разреши чтение событий", "Second Brain → Options → Full Access.\nВернись сюда для проверки.", "Открыть настройки") { [weak self] in
+            guard let self, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") else { return }
+            self.awaitingSettings = true
+            self.step("calendar", "Проверка доступа", "Включи полный доступ для Second Brain.", "Проверить") { [weak self] in self?.checkCalendar() }
+            if !NSWorkspace.shared.open(url) { self.awaitingSettings = false; self.calendarSettings() }
+        }
+    }
+
+    private func requestCalendar() {
+        guard !working else { return }
+        working = true
+        step("calendar", "Запрос отправлен", "Подтверди доступ в окне macOS.")
+        Task { @MainActor in
+            let store = EKEventStore()
+            do {
+                if #available(macOS 14, *) {
+                    _ = try await store.requestFullAccessToEvents()
+                } else {
+                    _ = try await store.requestAccess(to: .event)
+                }
+                working = false
+                if #available(macOS 14, *), EKEventStore.authorizationStatus(for: .event) == .writeOnly {
+                    calendarSettings()
+                } else { checkCalendar() }
+            } catch {
+                working = false
+                step("exclamationmark.circle", "Запрос не выполнен", error.localizedDescription, "Повторить") { [weak self] in self?.checkCalendar() }
+            }
+        }
+    }
+
+    func syncSource(_ id: String) {
+        guard !working else { return }
+        working = true
+        step("arrow.triangle.2.circlepath", "Доступ есть", "Обновляю " + guideTitle + "…")
+        let process = Process()
+        process.executableURL = Bundle.main.resourceURL!.appendingPathComponent("bin/brain")
+        process.arguments = ["sync", "--source", id, "--no-summarize", "--strict-source"]
+        process.terminationHandler = { task in
+            DispatchQueue.main.async {
+                self.working = false
+                if task.terminationStatus == 0 {
+                    if self.web.url?.fragment != "setup" { self.web.reload() }
+                    self.step("checkmark.circle", self.guideTitle, "Источник обновлён.", "Готово") { [weak self] in self?.guide?.close() }
+                } else {
+                    let busy = task.terminationStatus == 75
+                    self.step("clock", "Доступ есть", busy ? "Уже идёт синхронизация. Повтори после её завершения." : "Проверь ошибку в разделе «База».", "Повторить") { [weak self] in self?.openAccess(id) }
+                }
+            }
+        }
+        do { try process.run() } catch {
+            working = false
+            step("exclamationmark.circle", "Сбой обновления", error.localizedDescription, "Повторить") { [weak self] in self?.openAccess(id) }
+        }
     }
 
     func showWindow() {
@@ -105,6 +261,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
             };
         }
         """
+        controller.addUserScript(WKUserScript(source: "window.secondBrainAccess = true", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
 
@@ -160,7 +317,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         alert.addButton(withTitle: "Повторить")
         alert.addButton(withTitle: "Закрыть")
         alert.beginSheetModal(for: window) { result in
-            if result == .alertFirstButtonReturn { self.start() } else { NSApp.terminate(nil) }
+            if result == NSApplication.ModalResponse.alertFirstButtonReturn { self.start() } else { NSApp.terminate(nil) }
         }
     }
 
@@ -171,6 +328,13 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
     func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
+        if url.scheme == "secondbrain", (url.host == "access" || url.host == "briefing") {
+            decisionHandler(.cancel)
+            let origin = action.sourceFrame.securityOrigin
+            if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
+               origin.host == "127.0.0.1", origin.port == port, port != nil { if url.host == "briefing" { showBriefing() } else { openAccess(url.lastPathComponent) } }
+            return
+        }
         if url.absoluteString == "about:blank" ||
             (url.scheme == "http" && url.host == "127.0.0.1" && url.port == port && port != nil) {
             decisionHandler(.allow)

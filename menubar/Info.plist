@@ -22,5 +22,11 @@
 	<string>13.0</string>
 	<key>NSFileProviderDomainUsageDescription</key>
 	<string>Second Brain читает выбранные документы для локального поиска и синхронизации.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Second Brain читает события для поиска и планирования в локальной базе. Приложение не изменяет события.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Second Brain читает события для поиска и планирования в локальной базе. Приложение не изменяет события.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Second Brain читает заметки и напоминания для поиска в локальной базе. Записи не изменяются.</string>
 </dict>
 </plist>

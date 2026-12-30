@@ -9,7 +9,7 @@ export function StatStrip({ home, tab, onTab, onWeek }: {
   const stats: { id: AttTab | "week"; value: number; label: string; bad?: boolean }[] = [
     { id: "overdue", value: a.overdue.length, bad: a.overdue.length > 0,
       label: plural(a.overdue.length, ["задача просрочена", "задачи просрочены", "задач просрочено"]) },
-    { id: "open", value: a.open.length, label: "в работе" },
+    { id: "open", value: a.open.length, label: "открыто" },
     { id: "priorities", value: a.priorities.length, label: plural(a.priorities.length, ["приоритет", "приоритета", "приоритетов"]) },
     { id: "week", value: home.changes.total,
       label: `${plural(home.changes.total, ["изменение", "изменения", "изменений"])} за неделю` },

@@ -23,7 +23,7 @@ def cmd_sync(args, cfg) -> int:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             print("Sync already running")
-            return 0
+            return 75 if getattr(args, "strict_source", False) else 0
         return _sync_locked(args, cfg)
 
 
@@ -45,6 +45,8 @@ def _sync_locked(args, cfg) -> int:
         rep.finish(error=str(exc))
         raise
     rep.finish()
+    if getattr(args, "strict_source", False) and (args.source not in totals or totals[args.source]["errors"]):
+        return 1
     return 0
 
 
@@ -317,11 +319,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("sync", help="забрать новое из источников и пересказать")
     s.add_argument("--source", help="только один источник: " + ", ".join(connectors.ALL))
+    s.add_argument("--strict-source", action="store_true", help=argparse.SUPPRESS)
     s.add_argument("--no-summarize", action="store_true", help="без пересказа")
     s.add_argument("--rescan", action="store_true",
                    help="забрать всё заново: файлы — целиком, API-источники — с начала (после правки коннектора)")
     s.add_argument("--limit", type=int, help="сколько записей пересказать за запуск")
     s.set_defaults(func=cmd_sync)
+
+    from . import access
+    s = sub.add_parser("source-access", help="проверить доступ к источнику")
+    s.add_argument("name", choices=connectors.ALL)
+    mode = s.add_mutually_exclusive_group()
+    mode.add_argument("--folder")
+    mode.add_argument("--inbox", action="store_true")
+    s.set_defaults(func=access.check)
 
     def spotify_auth(args, cfg):
         from .connectors.spotify_api import authorize

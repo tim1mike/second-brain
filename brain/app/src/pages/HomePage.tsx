@@ -6,7 +6,7 @@ import { AttentionCard } from "../components/AttentionCard";
 import { ChangesCard } from "../components/ChangesCard";
 import { HowItWorks, type HowState } from "../components/HowItWorks";
 import { SearchHero } from "../components/SearchHero";
-import { StatStrip } from "../components/StatStrip";
+
 import type { ToastState } from "../components/Toast";
 import { message } from "../format";
 
@@ -77,27 +77,23 @@ export function HomePage({ sync, query, how, onHow, notify, openRecord }: {
       void load();
     }
   };
-  const toChanges = () => document.getElementById("changes")?.scrollIntoView({ behavior: "smooth", block: "center" });
 
-  const board = home && {
-    ...home,
-    attention: {
-      ...home.attention,
-      open: [
-        ...home.attention.open,
-        ...home.attention.suggested.map((fact) => ({ ...fact, groupTag: "к проверке" })),
-        ...home.attention.stale.map((fact) => ({ ...fact, groupTag: "без движения" })),
-      ],
-    },
-  };
+
+  const board = home;
 
   return (
     <>
       {error && <p className="banner" role="alert">{error}</p>}
       {board ? (
         <>
+          <header className="daybar">
+            <span>{new Date(board.generated_at).toLocaleDateString("ru-RU",{weekday:"long",day:"numeric",month:"long"})}</span>
+            <a className={sync?.errors.length ? "needs" : ""} href="#base" onClick={() => sessionStorage.setItem("showSources","1")}>
+              {sync?.errors.length ? "Ошибка обновления · " + sync.errors.map(x => board.sources.find(s => s.source === x.source)?.title || x.source).join(", ") : "Состояние источников"} ↗
+            </a>
+          </header>
           <SearchHero home={board} query={query} onOpen={openRecord} />
-          <StatStrip home={board} tab={tab} onTab={setTab} onWeek={toChanges} />
+
           <div className="section rise">
             <div className="sec-head"><h2>Сейчас</h2></div>
             <div className="grid cols-2-1">

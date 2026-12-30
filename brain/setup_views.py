@@ -7,6 +7,11 @@
 from __future__ import annotations
 
 import copy
+import sqlite3
+from contextlib import closing
+from datetime import timedelta, timezone
+from .timeutil import parse
+from . import db
 import json
 import shlex
 import subprocess
@@ -111,6 +116,18 @@ def source_state(name: str, cfg: dict, raw: dict, detect: Optional[str], first_r
         else:
             item["value"] = str(settings.get(field.key) or "")
         fields.append(item)
+    if name.startswith("apple_") and not first_run:
+        detect = None
+        try:
+            with closing(db.connect_readonly(cfg["db_path"])) as conn:
+                row = conn.execute("SELECT last_success_at,last_error FROM sync_state WHERE source=?", (name,)).fetchone()
+            if row and row["last_error"]:
+                return dict(source=name, title=cls.title, enabled=bool(settings.get("enabled")),
+                            detect=None, need="Ошибка синхронизации · см. База", help=cls.setup_help, fields=fields)
+            if row and parse(row["last_success_at"]):
+                detect = ("Папка проверена" if name == "apple_journal" else "Проверено") + " · " + parse(row["last_success_at"]).astimezone(timezone(timedelta(hours=3))).strftime("%Y-%m-%d %H:%M МСК")
+        except (sqlite3.Error, KeyError):
+            pass
     # Первый раз включено найденное на компьютере; выбранное человеком и настройки потом — из конфига.
     enabled = bool(detect) if first_run and not chosen else bool(settings.get("enabled"))
     return {"source": name, "title": cls.title, "enabled": enabled, "detect": detect, "need": _need(cls),

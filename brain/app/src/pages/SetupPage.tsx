@@ -23,6 +23,7 @@ export function SetupPage({ notify, onStep, onDone }: {
   const [tab, setTab] = useState<McpTab>("claude_code");
   const [owner, setOwner] = useState("");
   const [modelCheck, setModelCheck] = useState<Check | null>(null);
+  const [section, setSection] = useState(() => sessionStorage.getItem("settingsPage") || "src");
   const [finishing, setFinishing] = useState(false);
 
   const load = useCallback(() => {
@@ -107,11 +108,21 @@ export function SetupPage({ notify, onStep, onDone }: {
         <p className="lede">
           {first
             ? "Пять шагов, каждый можно пропустить и вернуться позже. Ключи и пароли вводятся только здесь: страница открыта на твоём компьютере, секреты сразу уходят в связку ключей macOS — в файлы и чаты они не попадают."
-            : "Изменения сохраняются сразу. Секреты хранятся в связке ключей macOS и сюда не возвращаются — их можно только заменить."}
+            : "Ключи хранятся в связке ключей macOS. Для замены ключа введи новый."}
         </p>
       </header>
 
-      <div className="su-steps">
+      {!first && <nav className="prefs" aria-label="Разделы настроек">
+        {[["src", "Источники"], ["model", "Модель"], ["know", "Знания"], ["auto", "Автозапуск"], ["mcp", "Подключения"], ["brief", "Подсказки"]].map(([key,label]) =>
+          <button type="button" key={key} aria-pressed={section===key} onClick={() => {
+            sessionStorage.setItem("settingsPage",key); setSection(key);
+          }}>{label}</button>)}
+      </nav>}
+      <div className="su-steps" data-section={first ? undefined : section}>
+        {!first && section==="brief" && <section className="su-step glass" id="s-brief">
+          <h2>Подсказки</h2><p>Выбери дни, время по Москве и темы. Изменения вступят в силу после сохранения.</p>
+          {"secondBrainAccess" in window ? <a className="btn primary" href="secondbrain://briefing">Настроить подсказки</a> : <p>Открой «Подсказки» в приложении Second Brain на Mac.</p>}
+        </section>}
         <ModelStep model={state.model} mark={marks[0]} onSaved={(model, check) => {
           setState((cur) => cur && { ...cur, model });
           setModelCheck(check);
@@ -119,7 +130,7 @@ export function SetupPage({ notify, onStep, onDone }: {
         <SourcesStep sources={state.sources} on={on} first={first} onSaved={saveSource}
           onToggle={(name, next) => setOn((prev) => ({ ...prev, [name]: next }))} />
 
-        <SetupStep n={3} id="s-mcp" title="Подключить к нейронкам" mark="opt"
+        <SetupStep n={3} id="s-mcp" title="Подключения к ИИ" mark="opt"
           lead="Чтобы Claude и Codex искали по твоей истории и знали, что верно сейчас. Скопируй команду в терминал или настройки программы и перезапусти её.">
           <div className="seg su-seg" role="group" aria-label="Программа">
             {MCP_TABS.map(([id, label]) => (

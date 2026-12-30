@@ -17,12 +17,9 @@ for size, tag in [(16,b'icp4'), (32,b'icp5'), (64,b'icp6'), (128,b'ic07'), (256,
 pathlib.Path(sys.argv[1]).write_bytes(struct.pack(">4sI", b"icns", len(chunks)+8) + chunks)
 ICON
 xcrun swiftc -O -swift-version 5 -parse-as-library -module-cache-path "$PWD/build/module-cache" \
-    -o "$DESKTOP/Contents/MacOS/SecondBrain" Desktop.swift Briefing.swift BrainBar.swift MenuViews.swift ModelSettings.swift
+    -o "$DESKTOP/Contents/MacOS/SecondBrain" -D DESKTOP ../maintenance/AppleReader.swift SourceAccess.swift Desktop.swift Briefing.swift BrainBar.swift MenuViews.swift ModelSettings.swift
 
 /usr/bin/python3 package_runtime.py "$DESKTOP"
-xcrun swiftc -O -parse-as-library -module-cache-path "$PWD/build/module-cache" ../maintenance/AppleReader.swift \
-    -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker ../maintenance/AppleReader.plist \
-    -o "$DESKTOP/Contents/Resources/brain/connectors/AppleReader"
 codesign --force --sign - "$DESKTOP"
 codesign --verify --deep --strict "$DESKTOP"
 archive="${BRAIN_OUTPUT:-$PWD/build/Second-Brain.zip}"

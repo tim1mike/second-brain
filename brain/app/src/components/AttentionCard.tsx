@@ -3,11 +3,11 @@ import type { Fact } from "../api";
 import type { AttTab } from "../App";
 import { dm } from "../format";
 import { Icon } from "./Icon";
-import { SegmentedControl } from "glisse";
 
-const TABS: [AttTab, string][] = [["overdue", "Просрочено"], ["open", "В работе"], ["priorities", "Приоритеты"]];
+
+const TABS: [AttTab, string][] = [["overdue", "Просрочено"], ["open", "Открыто"], ["suggested", "Проверить"], ["stale", "Без движения"], ["priorities", "Приоритеты"]];
 const EMPTY: Record<AttTab, string> = {
-  overdue: "Просроченного нет.", open: "Открытых задач нет.", priorities: "Приоритеты не заданы.",
+  suggested: "Нет предложений.", stale: "Нет записей без движения.", overdue: "Просроченного нет.", open: "Открытых задач нет.", priorities: "Приоритеты не заданы.",
 };
 const LIMIT = 4;
 
@@ -23,20 +23,24 @@ function Due({ fact }: { fact: Fact }) {
 export function AttentionCard({ attention, tab, onTab, onDone, onOpen }: {
   attention: Record<AttTab, AttentionRow[]>; tab: AttTab; onTab: (tab: AttTab) => void; onDone: (fact: Fact) => void; onOpen: (recordId: number) => void;
 }) {
-  const [all, setAll] = useState(false);
-  useEffect(() => setAll(false), [tab]);
+  const [extra, setExtra] = useState(0);
+  useEffect(() => setExtra(0), [tab]);
 
   const list = attention[tab];
   const focused = tab === "open" ? list.filter((fact) => fact.focus).length : 0;
-  const shown = all ? list : list.slice(0, Math.max(LIMIT, Math.min(focused, 8)));
+  const shown = list.slice(0, extra + Math.max(LIMIT, Math.min(focused, 8)));
 
   return (
     <div className="card glass" id="attention">
       <div className="card-head">
         <h3>Требует внимания</h3>
-        <SegmentedControl className="gseg" size="sm" aria-label="Что показать" value={tab}
-          onValueChange={(v) => onTab(v as typeof tab)}
-          items={TABS.map(([id, name]) => ({ value: id, label: <>{name}<span className="num">{attention[id].length}</span></> }))} />
+        <div className="chips" role="group" aria-label="Что показать">
+          {TABS.map(([id, name]) => (
+            <button type="button" key={id} aria-pressed={tab === id} onClick={() => onTab(id)}>
+              {name} {attention[id].length}
+            </button>
+          ))}
+        </div>
       </div>
       <div id="att-list">
         {shown.length === 0 && <p className="empty">{EMPTY[tab]}</p>}
@@ -60,7 +64,7 @@ export function AttentionCard({ attention, tab, onTab, onDone, onOpen }: {
           </div>
         ))}
         {list.length > shown.length && (
-          <button className="more" type="button" onClick={() => setAll(true)}>Показать ещё {list.length - shown.length}</button>
+          <button className="more" type="button" onClick={() => setExtra(extra + 10)}>Показать еще {Math.min(10,list.length - shown.length)}</button>
         )}
       </div>
     </div>

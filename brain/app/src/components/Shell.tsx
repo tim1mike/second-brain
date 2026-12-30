@@ -69,7 +69,7 @@ export function Shell({ sync, page, onSync, setupStep, children }: {
           <div className="sb-brand">
             <a className="sb-home" href="#" aria-label="Главная" title="Главная">
               <span className="sb-symbol" aria-hidden="true" />
-              <span className="sb-word">Второй мозг</span>
+              <span className="sb-word">Second Brain</span>
             </a>
             <SidebarToggle />
           </div>
@@ -99,7 +99,7 @@ export function Shell({ sync, page, onSync, setupStep, children }: {
             <Icon name={dark ? "sun" : "moon"} />
           </button>
           {sync && (
-            <button className="sb-sync" type="button" onClick={onSync} aria-label={syncLabel(sync) + (errors ? ` · Ошибок ${errors}` : "") + " · Подробно по источникам"} title={syncLabel(sync)}>
+            <button className="sb-sync" type="button" onClick={onSync} aria-label={syncLabel(sync) + (errors ? ` · Ошибок ${errors}` : "") + " · Подробно по источникам"} title={errors ? "Ошибки синхронизации · " + errors : syncLabel(sync)}>
               <span className={`dot${errors ? " err" : ""}`} />
               <span>
                 {syncLabel(sync)}

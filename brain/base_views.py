@@ -69,8 +69,13 @@ def _select(conn: sqlite3.Connection, q: str, topic: str, days: Optional[int], a
             return []
         where.append(f"r.id IN ({', '.join('?' * len(ids))})")
         params.extend(sorted(ids))
+    # Keep scheduled items discoverable by search and explicit source.
+    until = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    if days or not (q.strip() or topic or source or atom_type or status):
+        where.append("r.updated_at <= ?")
+        params.append(until.strftime("%Y-%m-%dT%H:%M:%SZ"))
     if days:
-        since = (now or datetime.now(timezone.utc)) - timedelta(days=days)
+        since = until - timedelta(days=days)
         where.append("r.updated_at > ?")
         params.append(since.strftime("%Y-%m-%dT%H:%M:%SZ"))
     if atom_type:
@@ -88,7 +93,7 @@ def _select(conn: sqlite3.Connection, q: str, topic: str, days: Optional[int], a
     rows = conn.execute(
         f"""SELECT r.id, r.source, COALESCE(r.ai_title, r.title) AS title, r.project, r.updated_at, r.atoms,
                    ({CARD}) AS card, r.summary_error FROM records r WHERE {" AND ".join(where)}
-            ORDER BY r.updated_at DESC""", params).fetchall()
+            ORDER BY r.updated_at DESC, r.id DESC""", params).fetchall()
     out = []
     for r in rows:
         atoms = _atoms(r["atoms"])
@@ -164,7 +169,7 @@ def sources(conn: sqlite3.Connection, cfg: dict, now: Optional[datetime] = None)
     now = now or datetime.now(timezone.utc)
     week = (now - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
     total = dict(conn.execute("SELECT source, COUNT(*) FROM records GROUP BY source").fetchall())
-    recent = dict(conn.execute("SELECT source, COUNT(*) FROM records WHERE updated_at > ? GROUP BY source", (week,)).fetchall())
+    recent = dict(conn.execute("SELECT source, COUNT(*) FROM records WHERE updated_at > ? AND updated_at <= ? GROUP BY source", (week, now.strftime("%Y-%m-%dT%H:%M:%SZ"))).fetchall())
     nocard = dict(conn.execute(f"SELECT r.source, COUNT(*) FROM records r WHERE NOT ({CARD}) GROUP BY r.source").fetchall())
     sync = {r["source"]: dict(r) for r in conn.execute("SELECT * FROM sync_state")}
     silence = {s["source"]: s for s in health.sources(conn, now)}

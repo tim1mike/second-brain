@@ -1,14 +1,36 @@
 import Foundation
 import EventKit
 
+#if !DESKTOP
 @main
+#endif
 struct AppleReader {
     static func fail(_ code: Int32) -> Never { exit(code) }
+    static var canRead: Bool {
+        let status = EKEventStore.authorizationStatus(for: .event)
+        if #available(macOS 14, *) { return status == .fullAccess }
+        return status == .authorized
+    }
+
+    #if !DESKTOP
     static func main() async {
         guard CommandLine.arguments.count == 2 else { fail(64) }
         let mode = CommandLine.arguments[1]
         guard mode == "Calendar" else { fail(64) }
         let store = EKEventStore()
+        do {
+            if #available(macOS 14, *) {
+                guard try await store.requestFullAccessToEvents() else { fail(77) }
+            } else {
+                guard try await store.requestAccess(to: .event) else { fail(77) }
+            }
+        } catch { fail(77) }
+        read(store)
+    }
+    #endif
+
+    static func read(_ store: EKEventStore) {
+        guard canRead else { fail(77) }
         let dates = ISO8601DateFormatter()
         func iso(_ date: Date?) -> String? { date.map { dates.string(from: $0) } }
         func base(_ item: EKCalendarItem) -> [String: Any] {
@@ -20,7 +42,6 @@ struct AppleReader {
         }
         var rows = [[String: Any]]()
         do {
-            guard try await store.requestFullAccessToEvents() else { fail(77) }
             let now = Date()
             let predicate = store.predicateForEvents(withStart: now.addingTimeInterval(-730*86400),
                 end: now.addingTimeInterval(366*86400), calendars: nil)
