@@ -99,7 +99,7 @@ export function Shell({ sync, page, onSync, setupStep, children }: {
             <Icon name={dark ? "sun" : "moon"} />
           </button>
           {sync && (
-            <button className="sb-sync" type="button" onClick={onSync} aria-label={syncLabel(sync)} title={syncLabel(sync)}>
+            <button className="sb-sync" type="button" onClick={onSync} aria-label={syncLabel(sync) + (errors ? ` · Ошибок ${errors}` : "") + " · Подробно по источникам"} title={syncLabel(sync)}>
               <span className={`dot${errors ? " err" : ""}`} />
               <span>
                 {syncLabel(sync)}

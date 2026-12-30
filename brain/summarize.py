@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 from typing import Callable, Optional, Tuple
 
-from . import connectors, db, facts, llm_settings, projects
+from . import connectors, db, facts, llm_settings, notion_memory, projects
 from .timeutil import age_days, now_iso
 
 # Каркас один на все типы записей: карточка того же формата, поиск и MCP от типа не зависят.
@@ -82,6 +82,8 @@ id форм и объектов, ключи, «тесты прошли», мел
 там; с отступом в списке стоят части темы выше. Строка «Проект» — папка или репозиторий, где шла работа:
 это подсказка, а не тема. Разговор в папке site про договор с подрядчиком магазина — это тема магазина;
 папка shop-landing — это лендинг магазина, то есть часть магазина.
+Отдельные задачи, этапы монтажа, выпуски, исправления, поля Notion и названия инструментов не являются
+проектами. Для них используй тему соответствующего проекта. Если связь неизвестна, выбирай area.
 У большого проекта бывают части: сайт, лендинг, платформа, бот, акция, запуск. Новую часть заводи темой
 с parent — именем проекта, частью которого она является (возьми его из списка или назови сам). Разовое
 событие (акция, распродажа, запуск) называй с годом: «Black Friday 2026». Факт про весь проект — в тему
@@ -140,8 +142,27 @@ def configured(llm: dict) -> bool:
     return bool(llm.get("base_url") and llm.get("model"))
 
 
+def relevant_topics(prompt: str, document: str, budget: int = 6000) -> str:
+    if len(prompt) <= budget:
+        return prompt
+    lines = prompt.splitlines()
+    words = set(re.findall(r"\w{4,}", document.casefold()))
+    def score(i):
+        line = lines[i]
+        if not line.lstrip().startswith("- "):
+            return -1
+        return -int("(project;" in line and line.startswith("- ")) * 10000 - len(words.intersection(re.findall(r"\w{4,}", line.casefold())))
+    selected = []
+    for i in sorted(range(len(lines)), key=lambda i: (lines[i].lstrip().startswith("- "), score(i))):
+        size = len(lines[i]) + 1
+        if size <= budget:
+            selected.append(i)
+            budget -= size
+    return "\n".join(lines[i] for i in sorted(selected))
+
+
 def build_input(row: sqlite3.Row, max_chars: int, topics_text: str = "", project: Optional[str] = None) -> str:
-    body = row["body"]
+    body = notion_memory.plan_text(row) or row["body"]
     if len(body) > max_chars:
         head = int(max_chars * 0.7)
         tail = max_chars - head
@@ -155,7 +176,7 @@ def build_input(row: sqlite3.Row, max_chars: int, topics_text: str = "", project
         f"Даты: {row['started_at'] or '—'} — {row['updated_at']}\n\n"
     )
     if topics_text:
-        text += topics_text + "\n\n"
+        text += relevant_topics(topics_text, text + body) + "\n\n"
     return text + f"{label}:\n{body}"
 
 
@@ -259,15 +280,15 @@ def summarize_pending(conn: sqlite3.Connection, cfg: dict, limit: Optional[int] 
                       ) -> Optional[Tuple[int, int]]:
     llm = cfg["llm"]
     if not configured(llm):
-        log("пересказ пропущен: в config.json не задана модель (llm.base_url и llm.model)")
+        log("Summarisation skipped: missing model settings in config.json (llm.base_url и llm.model)")
         return None
     limit = limit or int(llm.get("batch_limit", 40))
     short = skip_short(conn, int(llm.get("min_chars", 300)))
     if short:
-        log(f"коротких записей без пересказа: {short}")
+        log(f"Short records skipped: {short}")
     off = skip_disabled(conn, cfg)
     if off:
-        log(f"без пересказа по настройке источника: {off}")
+        log(f"Skipped by source settings: {off}")
     knowledge = cfg.get("knowledge") or {}
     extract = bool(knowledge.get("enabled"))
     window = int(knowledge.get("window_days", 90))
@@ -279,7 +300,7 @@ def summarize_pending(conn: sqlite3.Connection, cfg: dict, limit: Optional[int] 
     rows = conn.execute(
         f"""SELECT * FROM records
             WHERE {PENDING}
-            ORDER BY summary_error IS NOT NULL, updated_at DESC
+            ORDER BY summary_error IS NOT NULL, CASE WHEN summary_error IS NOT NULL THEN random() END, updated_at DESC
             LIMIT ?""",
         (limit,),
     ).fetchall()
@@ -288,14 +309,16 @@ def summarize_pending(conn: sqlite3.Connection, cfg: dict, limit: Optional[int] 
         if on_progress:
             on_progress(done + failed, len(rows), row["ai_title"] or row["title"])
         # Список тем — перед каждой записью: темы прошлой записи уже в нём.
-        topics_text = facts.topics_prompt(conn, owner) if extract else ""
         # Для фактов — имя проекта по общему правилу: служебные папки чатов проектом не считаются.
         project = None
-        if extract:
+        rule = notion_memory.policy(row)
+        use_facts = extract and rule not in ("short", "plan")
+        topics_text = facts.topics_prompt(conn, owner) if use_facts else ""
+        if use_facts:
             key, name = projects.project_key(row["project"])
             project = name if key else "—"
         try:
-            answer = chat(llm, system_prompt(row["kind"], extract),
+            answer = chat(llm, system_prompt(row["kind"], use_facts),
                           build_input(row, int(llm.get("max_input_chars", 60000)), topics_text, project))
             card = extract_json(answer)
             fields = card_fields(card)
@@ -303,23 +326,27 @@ def summarize_pending(conn: sqlite3.Connection, cfg: dict, limit: Optional[int] 
             failed += 1
             conn.execute("UPDATE records SET summary_error = ? WHERE id = ?", (str(exc)[:500], row["id"]))
             conn.commit()
-            log(f"  #{row['id']} не пересказан: {exc}")
+            log(f"  #{row['id']} summarisation failed: {type(exc).__name__}")
             continue
-        conn.execute(
+        saved = conn.execute(
             """UPDATE records SET ai_title = ?, summary = ?, questions = ?, keywords = ?, atoms = ?,
                    summarized_hash = ?, summarized_at = ?, summary_error = NULL
-               WHERE id = ?""",
+               WHERE id = ? AND content_hash = ?""",
             (fields["ai_title"], fields["summary"], fields["questions"], fields["keywords"],
-             fields["atoms"], row["content_hash"], now_iso(), row["id"]),
+             fields["atoms"], row["content_hash"], now_iso(), row["id"], row["content_hash"]),
         )
+        if not saved.rowcount:
+            conn.commit()
+            continue
         db.reindex(conn, row["id"])
-        if extract and age_days(row["updated_at"]) <= window:
+        if use_facts and age_days(row["updated_at"]) <= window:
             candidates = facts.clean_candidates(card.get("facts"))
+            candidates = [c for c in candidates if not notion_memory.excludes(rule, c["type"], c["text"])]
             for c in candidates:
                 facts.get_or_create_topic(conn, c["topic"], c["topic_kind"], parent=c["parent"])
             facts.queue_candidates(conn, row["id"], row["updated_at"], candidates)
         conn.commit()
         done += 1
-        log(f"  #{row['id']} {fields['ai_title'] or row['title']}")
-    log(f"пересказано {done}, ошибок {failed}, в очереди осталось {pending_count(conn)}")
+        log(f"  #{row['id']} summarised")
+    log(f"Summarised {done}, failed {failed}, pending {pending_count(conn)}")
     return done, failed

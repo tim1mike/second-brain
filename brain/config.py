@@ -10,9 +10,14 @@ from typing import Dict
 
 ROOT = Path(__file__).resolve().parent.parent
 
+PACKAGED = (ROOT / ".second-brain-runtime").is_file()
+SUPPORT = Path.home() / "Library/Application Support/Second Brain"
+STATE = SUPPORT if PACKAGED else ROOT
+SETTINGS = SUPPORT if PACKAGED else STATE / "brain"
+
 DEFAULTS = {
-    "db_path": str(ROOT / "data" / "brain.db"),
-    "inbox": str(ROOT / "inbox"),
+    "db_path": str(STATE / "data" / "brain.db"),
+    "inbox": str(STATE / "inbox"),
     # Папки проектов, разговоры из которых в базу не берём (и удаляем, если уже есть).
     # Подпапки тоже исключаются: "~/Documents/dev/bot" убирает и "~/Documents/dev/bot/worker".
     "exclude_projects": [],
@@ -59,6 +64,10 @@ DEFAULTS = {
         "overview_limits": {"self": 5, "priorities": 5, "projects": 10, "open": 15, "changes": 10},
     },
     "sources": {
+        "apple_calendar": {"enabled": False, "every_minutes": 60, "summarize": False},
+        "apple_reminders": {"enabled": False, "every_minutes": 60, "summarize": False},
+        "apple_notes": {"enabled": False, "every_minutes": 60, "summarize": False},
+        "apple_journal": {"enabled": False, "every_minutes": 60, "summarize": False},
         "legacy": {"summarize": False},
         "claude_code": {"enabled": True, "roots": ["~/.claude/projects"], "idle_minutes": 30},
         "codex": {"enabled": True, "roots": ["~/.codex/sessions", "~/.codex/archived_sessions"], "idle_minutes": 30},
@@ -164,7 +173,7 @@ def _merge(base: dict, override: dict) -> dict:
 
 
 def config_path() -> Path:
-    return Path(os.environ.get("BRAIN_CONFIG", ROOT / "config.json"))
+    return Path(os.environ.get("BRAIN_CONFIG", STATE / "config.json"))
 
 
 def read_raw() -> dict:
@@ -208,8 +217,27 @@ def save_sources(changes: Dict[str, dict]) -> dict:
     return raw
 
 
+def live_database():
+    if PACKAGED or os.environ.get("BRAIN_CONFIG") or os.environ.get("BRAIN_DB"):
+        return Path(load()["db_path"]).expanduser()
+    path = SUPPORT / "config.json"
+    raw = json.loads(path.read_text()) if path.is_file() else {}
+    return Path(raw.get("db_path", SUPPORT / "data/brain.db")).expanduser()
+
+
+def local_rules():
+    path = SUPPORT / "local-rules.json"
+    if not PACKAGED or not path.is_file():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def load() -> dict:
     cfg = copy.deepcopy(DEFAULTS)
+    cfg["preferences_file"] = str(SETTINGS / "preferences.local.json")
+    location = SETTINGS / "profile.location"
+    if location.is_file():
+        cfg["profile_file"] = location.read_text(encoding="utf8").strip()
     path = config_path()
     if path.exists():
         cfg = _merge(cfg, json.loads(path.read_text(encoding="utf-8")))
@@ -218,5 +246,5 @@ def load() -> dict:
     if os.environ.get("BRAIN_LLM_API_KEY") and cfg["llm"].get("use_env_key", True):
         cfg["llm"]["api_key"] = os.environ["BRAIN_LLM_API_KEY"]
     from . import projects
-    projects.configure(cfg)  # правила проектов общие для панели, терминала и MCP
+    projects.configure({**local_rules(), **cfg})  # правила проектов общие для панели, терминала и MCP
     return cfg

@@ -69,7 +69,7 @@ export function App() {
         )}
         {route.page === "projects" && <ProjectsPage />}
         {route.page === "setup" && <SetupPage notify={setToast} onStep={setSetupStep} onDone={setupDone} />}
-        {route.page === "base" && <BasePage filters={route.filters} notify={setToast} openRecord={openRecord} />}
+        {route.page === "base" && <BasePage sync={sync} filters={route.filters} notify={setToast} openRecord={openRecord} />}
         {route.page === "graph" && (
           <Suspense fallback={<p className="gmsg hint">Загружаю граф…</p>}>
             <GraphPage graph={route.graph} sources={sync?.sources ?? []} notify={setToast} openRecord={openRecord} />

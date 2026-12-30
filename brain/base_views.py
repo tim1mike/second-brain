@@ -181,7 +181,7 @@ def sources(conn: sqlite3.Connection, cfg: dict, now: Optional[datetime] = None)
             "ran": bool(s), "last_success": s.get("last_success_at"), "error": s.get("last_error"),
             "silent_days": sil.get("silent_days"), "usual_days": sil.get("usual_days"), "quiet": bool(sil.get("quiet")),
         })
-    return {"items": items, "pending": summarize.pending_count(conn), "batch_limit": int(cfg["llm"].get("batch_limit", 40))}
+    return {"items": items, "records": sum(total.values()), "archive": total.get(connectors.MIGRATED_SOURCE, 0), "pending": summarize.pending_count(conn), "batch_limit": int(cfg["llm"].get("batch_limit", 40))}
 
 
 def sync_running(cfg: dict) -> bool:

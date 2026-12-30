@@ -8,17 +8,30 @@ import sqlite3
 import sys
 from typing import List, Optional
 
-from . import backup, config, connectors, consolidate, context, db, facts, health, pages, projects, render, status, summarize
+from . import __version__, __build__, diagnostics, backup, config, connectors, consolidate, context, db, facts, health, pages, projects, render, status, summarize
 from . import search as search_mod
 from . import sync as sync_mod
 from .timeutil import age_days, now_iso
 
 
 def cmd_sync(args, cfg) -> int:
+    import fcntl
+    path = Path(cfg["db_path"]).expanduser().resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.with_name(path.name + ".sync.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("Sync already running")
+            return 0
+        return _sync_locked(args, cfg)
+
+
+def _sync_locked(args, cfg) -> int:
     conn = db.connect(cfg["db_path"])
     rep = status.Reporter(cfg, conn)
     rep.update(state="sync", last_sync_at=rep.data["started_at"])
-    print(f"=== sync {rep.data['started_at']}")
+    print(f"=== Second Brain v{__version__} Build {__build__} | sync {rep.data['started_at']}")
     try:
         totals = sync_mod.sync(cfg, conn, only=args.source, rescan=args.rescan)
         # Сводку обновляем сразу: пересказ идёт минутами, а новые и удалённые записи уже в базе.
@@ -53,7 +66,7 @@ def cmd_search(args, cfg) -> int:
     extra = {}
     try:
         if args.project:
-            extra["project_paths"] = projects.find(conn, args.project)["paths"]
+            extra["project_ids"] = projects.find(conn, args.project)["ids"]
         if args.days is not None:
             extra["days"] = context.int_arg(args.days, "days", 1, None)
     except ValueError as exc:
@@ -165,7 +178,7 @@ def cmd_show(args, cfg) -> int:
 
 def cmd_status(args, cfg) -> int:
     conn = db.connect(cfg["db_path"])
-    print(f"база: {cfg['db_path']}")
+    print(f"Database: {cfg['db_path']}")
     rows = conn.execute(
         """SELECT source, COUNT(*) AS n,
                   SUM(summarized_hash IS NOT NULL AND summarized_hash = content_hash) AS done,
@@ -173,24 +186,24 @@ def cmd_status(args, cfg) -> int:
            FROM records GROUP BY source ORDER BY source"""
     ).fetchall()
     for r in rows:
-        print(f"  {render.source_name(r['source'])}: записей {r['n']}, "
-              f"с пересказом {r['done']}, последняя от {r['latest']}")
+        print(f"  {r['source']}: records {r['n']}, "
+              f"summarised {r['done']}, latest {r['latest']}")
     if not rows:
-        print("  записей пока нет — запусти brain sync")
-    print("синхронизация:")
+        print("  No records yet. Run brain sync.")
+    print("Sync status")
     for s in conn.execute("SELECT * FROM sync_state ORDER BY source"):
         stale = s["last_success_at"] is None or age_days(s["last_success_at"]) > 1
-        mark = "  ВНИМАНИЕ:" if stale or s["last_error"] else "  "
-        print(f"{mark} {s['source']}: последний запуск {s['last_run_at']}, "
-              f"последний успешный {s['last_success_at'] or 'не было'}")
+        mark = "  WARNING:" if stale or s["last_error"] else "  "
+        print(f"{mark} {s['source']}: last run {s['last_run_at']}, "
+              f"last success {s['last_success_at'] or 'never'}")
         if s["last_error"]:
-            print(f"     ошибка: {s['last_error']}")
+            print(f"     error: {diagnostics.reason(s['last_error'])}")
     for q in health.quiet(conn):
-        print(f"  ВНИМАНИЕ: {render.source_name(q['source'])}: новых записей нет {q['silent_days']} дн., "
-              f"обычная пауза до {q['usual_days']} дн. — проверь источник")
+        print(f"  WARNING: {q['source']}: no new records for {q['silent_days']} days, "
+              f"usual interval up to {q['usual_days']} days. Check source.")
     llm = cfg["llm"]
-    state = f"{llm['model']} через {llm['base_url']}" if summarize.configured(llm) else "модель не настроена"
-    print(f"пересказ: {state}; в очереди {summarize.pending_count(conn)}")
+    state = f"{llm['model']} via {llm['base_url']}" if summarize.configured(llm) else "model not configured"
+    print(f"Summarisation: {state}, pending {summarize.pending_count(conn)}")
     return 0
 
 
@@ -220,7 +233,7 @@ def cmd_copy_database(args, cfg) -> int:
     try:
         result = backup.copy_database(source, args.destination)
     except (OSError, ValueError, sqlite3.Error) as exc:
-        print(f"Ошибка копирования базы: {exc}", file=sys.stderr)
+        print(f"Database copy failed: {diagnostics.reason(exc)}", file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False))
     return 0
@@ -256,14 +269,17 @@ def cmd_autostart(args, cfg) -> int:
 def cmd_update(args, cfg) -> int:
     import subprocess
     from . import autostart
+    if config.PACKAGED:
+        print("Update Second Brain.app using the application bundle.")
+        return 1
     root = config.ROOT
     if not (root / ".git").exists():
-        print(f"{root} поставлен не через git: обнови его командой установки из README.")
+        print(f"{root} is not a Git checkout. Use the installation command in the README.")
         return 1
     out = subprocess.run(["git", "-C", str(root), "pull", "--ff-only"], capture_output=True, text=True)
     print((out.stdout + out.stderr).strip())
     if out.returncode != 0:
-        print("Не обновилось: в папке есть свои правки или ветка разошлась. Данные не тронуты.")
+        print("Update failed. Check for local changes or divergent branches. Data unchanged.")
         return 1
     problem = False
     try:
@@ -271,10 +287,10 @@ def cmd_update(args, cfg) -> int:
             autostart.enable(root)  # пути могли поменяться вместе с кодом
     except RuntimeError as exc:
         problem = True
-        print(f"Код обновлён, но автозапуск не переустановился: {exc}\n"
-              "Включи его заново командой: brain autostart on")
+        print(f"Code updated, but startup registration failed: {diagnostics.reason(exc)}\n"
+              "Re-enable with brain autostart on")
     _stop_old_server(cfg)
-    print("Готово. Перезапусти Claude Code, Codex и другие MCP-клиенты, чтобы они подхватили новые инструменты.")
+    print("Updated. Restart MCP clients to load the new tools.")
     return 1 if problem else 0
 
 
@@ -290,12 +306,13 @@ def _stop_old_server(cfg, kill=None) -> None:
         (kill or os.kill)(running["pid"], signal.SIGTERM)
     except OSError:
         return
-    print("Панель работала на старом коде — остановил её. Открой заново: brain serve --open")
+    print("Stopped the previous dashboard. Restart with brain serve --open")
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="brain", description="Второй мозг: поиск по прошлой работе — "
                                                           "разговорам с ИИ и подключённым источникам")
+    p.add_argument("--version", action="version", version=f"Second Brain v{__version__} · Build {__build__}")
     sub = p.add_subparsers(dest="command")
 
     s = sub.add_parser("sync", help="забрать новое из источников и пересказать")

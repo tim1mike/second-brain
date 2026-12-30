@@ -12,4 +12,4 @@ done
 DIR="$(cd "$(dirname "$SELF")/.." && pwd)"
 # Не `python3 -m brain.cli`: он ставит текущую папку первой в sys.path, и запуск из папки с другой копией
 # проекта взял бы её код и её config.json. Папка этой установки идёт раньше текущей.
-PATH="$DIR/bin:$PATH" exec /usr/bin/python3 -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from brain.cli import main; sys.exit(main())' "$DIR" "$@"
+PATH="$DIR/bin:$HOME/Library/Application Support/Second Brain/tools:/opt/homebrew/bin:/usr/local/bin:$PATH" exec /usr/bin/python3 -B -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from brain.cli import main; sys.exit(main())' "$DIR" "$@"

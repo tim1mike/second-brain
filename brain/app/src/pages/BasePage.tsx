@@ -23,7 +23,8 @@ function dayLabel(iso: string): string {
 }
 
 // «База»: источники с синхронизацией и лента всех записей со знаниями, фильтры — в адресе.
-export function BasePage({ filters, notify, openRecord }: {
+export function BasePage({ filters, notify, openRecord, sync: background }: {
+  sync: Sync | null;
   filters: BaseFilters; notify: (t: ToastState) => void; openRecord: (id: number) => void;
 }) {
   const [feed, setFeed] = useState<Feed | null>(null);
@@ -64,11 +65,17 @@ export function BasePage({ filters, notify, openRecord }: {
     return () => ctl.abort();
   }, [loadFeed]);
   useEffect(() => {
-    void loadSources();
     api.feedTypes().then(setTypes).catch(() => undefined);
     api.topics().then((d) => setTopics(d.all)).catch(() => undefined);
     api.status().then(setRun).catch(() => undefined);
-  }, [loadSources]);
+  }, []);
+  const syncKey = JSON.stringify([background?.finished_at, background?.errors]);
+  useEffect(() => {
+    void loadSources();
+  }, [loadSources, syncKey]);
+  useEffect(() => {
+    if (background && !watch.current) setRun(background);
+  }, [background]);
 
   // Пока идёт синхронизация — спрашиваем состояние раз в 3 секунды; закончилась — перечитываем ленту и источники.
   useEffect(() => {
@@ -148,7 +155,7 @@ export function BasePage({ filters, notify, openRecord }: {
         <p className="crumbs">03 / База</p>
         <h1>База</h1>
         <p className="lede">
-          {sources ? `${words(sources.items.reduce((s, x) => s + x.records, 0), RECORDS)} из ${words(connected, ["источника", "источников", "источников"])} — весь архив. ` : ""}
+          {sources ? `${words(sources.records, RECORDS)} · Источники с записями ${connected}${sources.archive ? ` · Локальный архив ${n(sources.archive)}` : ""}. ` : ""}
           У каждой записи — знания, которые модель из неё вынесла: решения, задачи, исправления, команды.
         </p>
       </header>

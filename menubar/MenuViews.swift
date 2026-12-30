@@ -1,10 +1,75 @@
 import AppKit
 
 struct SourceSummary {
+    let key: String
     let name: String
     let records: Int
     let cards: Int
     let error: String?
+
+    var appearance: SourceAppearance {
+        switch key {
+        case "codex": return .init("terminal", .systemIndigo, type: "ИИ", developer: "OpenAI")
+        case "chatgpt": return .init("bubble.left.and.bubble.right", .systemGreen, type: "ИИ", developer: "OpenAI")
+        case "claude_code": return .init("sparkles", .systemOrange, type: "ИИ")
+        case "kimi": return .init("moon.stars", .systemIndigo, type: "ИИ")
+        case "github": return .init("chevron.left.forwardslash.chevron.right", .labelColor, type: "Разработка")
+        case "gmail": return .init("envelope", .systemRed, type: "Почта", developer: "Google")
+        case "yandex_mail": return .init("envelope", .systemOrange, type: "Почта")
+        case "youtube": return .init("play.rectangle.fill", .systemRed, type: "Медиа", developer: "Google")
+        case "spotify": return .init("music.note", .systemGreen, type: "Медиа")
+        case "telegram": return .init("paperplane.fill", .systemBlue, type: "Общение")
+        case "dropbox": return .init("folder", .systemBlue, type: "Документы и файлы")
+        case "notion": return .init("doc.text", .labelColor, type: "Документы и файлы")
+        case "legacy": return .init("archivebox", .systemBrown, type: "Документы и файлы")
+        case "apple_calendar": return .init("calendar", .systemRed, developer: "Apple")
+        case "apple_reminders": return .init("checklist", .systemBlue, developer: "Apple")
+        case "apple_notes": return .init("note.text", .systemOrange, type: "Документы и файлы", developer: "Apple")
+        case "apple_journal": return .init("book.closed", .systemPurple, type: "Документы и файлы", developer: "Apple")
+        default: return .init("tray", .secondaryLabelColor)
+        }
+    }
+}
+
+struct SourceAppearance {
+    let symbol: String
+    let color: NSColor
+    let type: String?
+    let developer: String?
+
+    init(_ symbol: String, _ color: NSColor, type: String? = nil, developer: String? = nil) {
+        self.symbol = symbol
+        self.color = color
+        self.type = type
+        self.developer = developer
+    }
+}
+
+struct SourceGroup {
+    let title: String?
+    let rows: [SourceSummary]
+}
+
+func sourceGroups(_ rows: [SourceSummary]) -> [SourceGroup] {
+    var groups: [SourceGroup] = []
+    var remaining = rows
+
+    // Раздел появляется только для двух и более строк. Внутри сохраняем порядок реестра.
+    let criteria: [(SourceSummary) -> String?] = [{ $0.appearance.developer }, { $0.appearance.type }]
+    for groupName in criteria {
+        var seen = Set<String>()
+        for row in remaining {
+            guard let name = groupName(row), seen.insert(name).inserted else { continue }
+            let members = remaining.filter { groupName($0) == name }
+            guard members.count >= 2 else { continue }
+            groups.append(SourceGroup(title: name, rows: members))
+            remaining.removeAll { groupName($0) == name }
+        }
+    }
+    if !remaining.isEmpty {
+        groups.append(SourceGroup(title: groups.isEmpty ? nil : "Другие источники", rows: remaining))
+    }
+    return groups
 }
 
 struct MenuSummary {
@@ -37,12 +102,15 @@ class MenuInfoView: NSView {
         return field
     }
 
-    func symbol(_ name: String, x: CGFloat, y: CGFloat, color: NSColor) {
+    @discardableResult
+    func symbol(_ name: String, x: CGFloat, y: CGFloat, color: NSColor, fallback: String? = nil) -> NSImageView {
         let image = NSImageView(frame: NSRect(x: x, y: y, width: 16, height: 16))
         image.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+            ?? fallback.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
         image.contentTintColor = color
         image.setAccessibilityElement(false) // Смысл значка уже написан рядом.
         addSubview(image)
+        return image
     }
 }
 
@@ -87,29 +155,44 @@ final class SummaryView: MenuInfoView {
 }
 
 final class SourcesView: MenuInfoView {
-    init(_ rows: [SourceSummary]) {
-        super.init(frame: NSRect(x: 0, y: 0, width: 348, height: CGFloat(62 + rows.count * 28)))
-        label("Источник", x: 18, y: 10, width: 160, size: 11, color: .secondaryLabelColor)
-        label("Записи", x: 190, y: 10, width: 58, size: 11, color: .secondaryLabelColor, alignment: .right)
-        label("Карточки", x: 260, y: 10, width: 70, size: 11, color: .secondaryLabelColor, alignment: .right)
-        for (i, row) in rows.enumerated() {
-            let y = CGFloat(36 + i * 28)
-            let name = label(row.name, x: 18, y: y, width: 166, size: 13)
-            name.toolTip = row.error ?? row.name
-            if row.error != nil {
-                symbol("exclamationmark.triangle.fill", x: 18, y: y + 2, color: .systemOrange)
-                name.frame.origin.x = 40
-                name.frame.size.width = 144
+    init(_ groups: [SourceGroup]) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 368, height: 0))
+        label("Источник", x: 18, y: 10, width: 178, size: 11, color: .secondaryLabelColor)
+        label("Записи", x: 202, y: 10, width: 62, size: 11, color: .secondaryLabelColor, alignment: .right)
+        label("Карточки", x: 278, y: 10, width: 72, size: 11, color: .secondaryLabelColor, alignment: .right)
+        var y: CGFloat = 34
+        for group in groups {
+            if let title = group.title {
+                label(title, x: 18, y: y, width: 332, size: 11, weight: .semibold, color: .secondaryLabelColor)
+                y += 23
             }
-            let records = label(String(row.records), x: 190, y: y, width: 58, size: 13, alignment: .right)
-            records.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
-            let cards = label(String(row.cards), x: 260, y: y, width: 70, size: 13,
-                              color: row.cards < row.records ? .secondaryLabelColor : .labelColor,
-                              alignment: .right)
-            cards.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+            for row in group.rows {
+                addRow(row, y: y)
+                y += 26
+            }
+            y += 5
         }
         label("Карточка — краткое содержание записи для поиска.", x: 18,
-              y: CGFloat(38 + rows.count * 28), width: 312, size: 10, color: .secondaryLabelColor)
+              y: y + 4, width: 332, size: 10, color: .secondaryLabelColor)
+        frame.size.height = y + 28
+    }
+
+    private func addRow(_ row: SourceSummary, y: CGFloat) {
+        let appearance = row.appearance
+        symbol(appearance.symbol, x: 18, y: y + 2, color: appearance.color, fallback: "tray")
+        let name = label(row.name, x: 42, y: y, width: row.error == nil ? 156 : 134, size: 13)
+        if let error = row.error {
+            name.toolTip = "\(row.name)\n\(error)"
+            name.setAccessibilityLabel("\(row.name). Ошибка синхронизации. \(error)")
+            let warning = symbol("exclamationmark.triangle.fill", x: 180, y: y + 2, color: .systemOrange)
+            warning.toolTip = error
+        }
+        let records = label(row.records.formatted(), x: 202, y: y, width: 62, size: 13, alignment: .right)
+        records.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+        let cards = label(row.cards.formatted(), x: 278, y: y, width: 72, size: 13,
+                          color: row.cards < row.records ? .secondaryLabelColor : .labelColor,
+                          alignment: .right)
+        cards.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }

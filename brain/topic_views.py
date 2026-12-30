@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 from datetime import datetime
 from typing import Dict, List, Optional, Set
 
-from . import facts, folders, pages, render
+from . import facts, folders, pages, render, notion_tasks
 from .views import fact_json
 
 HISTORY_LIMIT, RECORDS_LIMIT = 20, 300
@@ -61,6 +61,20 @@ def _folder_records(index: Dict[str, dict], links: Dict[str, dict]) -> Dict[int,
     return out
 
 
+def _related(conn, index, links):
+    """Follow explicit Notion relations one hop only. Never propagate through a shared goal."""
+    by_topic = _folder_records(index, links)
+    names = notion_tasks.titles(conn)
+    refs = {}
+    for rid, body in conn.execute("SELECT id,body FROM records WHERE source='notion'"):
+        info = notion_tasks.task(body)
+        if info:
+            refs[rid] = {names[info[f]][1] for f in ("goal", "parent", "project_id") if info[f] in names}
+    for records in by_topic.values():
+        records.update({ref for rid in records for ref in refs.get(rid, ())})
+    return by_topic
+
+
 def _records_of(conn: sqlite3.Connection, ids: List[int], index: Optional[Dict[str, dict]] = None,
                 links: Optional[Dict[str, dict]] = None):
     """Записи темы с частями ids: (через факты, все — через факты и привязанные папки)."""
@@ -68,7 +82,8 @@ def _records_of(conn: sqlite3.Connection, ids: List[int], index: Optional[Dict[s
     links = links if links is not None else folders.links(conn, index)
     by_facts = _fact_records(conn)
     from_facts = set().union(*(by_facts[i] for i in ids))
-    return from_facts, from_facts | {r for k, link in links.items() if link["topic_id"] in ids for r in index[k]["records"]}
+    related = _related(conn, index, links)
+    return from_facts, from_facts | set().union(*(related[i] for i in ids))
 
 
 def record_ids(conn: sqlite3.Connection, name: str) -> Optional[Set[int]]:
@@ -90,10 +105,10 @@ def record_topics(conn: sqlite3.Connection) -> Dict[int, List[str]]:
             for rid in rids:
                 out[rid].add(names[tops[tid]])
     index = folders.index(conn)
-    for key, link in folders.links(conn, index).items():
-        if link["topic_id"] in tops:
-            for rid in index[key]["records"]:
-                out[rid].add(names[tops[link["topic_id"]]])
+    for tid, records in _related(conn, index, folders.links(conn, index)).items():
+        if tid in tops:
+            for rid in records:
+                out[rid].add(names[tops[tid]])
     return {rid: sorted(v) for rid, v in out.items()}
 
 
@@ -102,7 +117,7 @@ def topic_list(conn: sqlite3.Connection, cfg: dict, now: Optional[datetime] = No
     tree, total, children = _tree(conn)
     index = folders.index(conn)
     links = folders.links(conn, index)
-    by_facts, by_folders = _fact_records(conn), _folder_records(index, links)
+    by_facts, by_folders = _fact_records(conn), _related(conn, index, links)
     active = pages._facts(conn, "f.status = 'active'")
     updated = dict(conn.execute("SELECT id, updated_at FROM records").fetchall())
     cards = []

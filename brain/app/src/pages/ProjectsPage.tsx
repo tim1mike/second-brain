@@ -41,7 +41,7 @@ function Card({ topic }: { topic: TopicCard }) {
 export function ProjectsPage() {
   const [data, setData] = useState<TopicList | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [kind, setKind] = useState("all");
+  const [kind, setKind] = useState("project");
   const [q, setQ] = useState("");
 
   useEffect(() => {

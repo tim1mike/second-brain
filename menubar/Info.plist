@@ -2,24 +2,25 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleIdentifier</key>
-    <string>local.brain.brainbar</string>
-    <key>CFBundleName</key>
-    <string>BrainBar</string>
-    <key>CFBundleDisplayName</key>
-    <string>Второй мозг</string>
-    <key>CFBundleExecutable</key>
-    <string>BrainBar</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleShortVersionString</key>
-    <string>0.1.0</string>
-    <key>CFBundleVersion</key>
-    <string>1</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>13.0</string>
-    <!-- Только значок в строке меню, без иконки в Dock -->
-    <key>LSUIElement</key>
-    <true/>
+	<key>CFBundleDisplayName</key>
+	<string>Second Brain</string>
+	<key>CFBundleExecutable</key>
+	<string>SecondBrain</string>
+	<key>CFBundleIconFile</key>
+	<string>Brain.icns</string>
+	<key>CFBundleIdentifier</key>
+	<string>local.brain.desktop</string>
+	<key>CFBundleName</key>
+	<string>Second Brain</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>MARKETING_VERSION</string>
+	<key>CFBundleVersion</key>
+	<string>BUILD_NUMBER</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>NSFileProviderDomainUsageDescription</key>
+	<string>Second Brain читает выбранные документы для локального поиска и синхронизации.</string>
 </dict>
 </plist>

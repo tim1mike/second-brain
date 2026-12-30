@@ -96,7 +96,7 @@ export function HowItWorks({ home, open, step, onChange }: {
   const chain: [Step, number][] = [["sources", c.sources_on], ["records", c.records], ["facts", c.facts], ["topics", c.topics]];
   const steps: { id: Step; label: string; value: string; text: string; mini: ReactNode }[] = [
     { id: "sources", label: "Источники", value: `${c.sources_on} из ${c.sources_all}`,
-      text: "Откуда берётся: разговоры с ИИ, почта, GitHub, Notion, YouTube, Telegram",
+      text: home.sources.some(s => s.error) ? "Ошибка обновления · " + home.sources.filter(s => s.error).map(s => s.title).join(", ") : "Источники с записями из всех отображаемых",
       mini: <div className="mini dots">{home.sources.map((s) => <span key={s.source} className={dotClass(s)} />)}</div> },
     { id: "records", label: "Записи", value: n(c.records), text: "Каждый разговор, письмо или страница — одна запись с пересказом",
       mini: <div className="mini bars">{home.weekly.map((w) => <i key={w.week} style={{ height: `${Math.max(8, Math.round((w.count / wmax) * 100))}%` }} />)}</div> },

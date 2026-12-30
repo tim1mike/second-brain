@@ -23,7 +23,7 @@ export type Sync = {
 };
 export type Home = {
   generated_at: string;
-  counts: { sources_on: number; sources_all: number; records: number; knowledge: number; facts: number; topics: number };
+  counts: { sources_on: number; sources_all: number; archive: number; records: number; knowledge: number; facts: number; topics: number };
   attention: { overdue: Fact[]; open: Fact[]; stale: Fact[]; suggested: Fact[]; priorities: Fact[] };
   changes: { total: number; items: Change[] };
   work: { records: number; projects: number; items: { key: string; name: string; count: number; last_title: string; topic: string | null }[] };
@@ -89,7 +89,7 @@ export type SourceRow = {
   waiting: number; skipped: number | null; ran: boolean; last_success: string | null; error: string | null;
   silent_days: number | null; usual_days: number | null; quiet: boolean;
 };
-export type Sources = { items: SourceRow[]; pending: number; batch_limit: number };
+export type Sources = { items: SourceRow[]; archive: number; records: number; pending: number; batch_limit: number };
 
 // Раздел «Граф» (brain/graph_views.py): записи и центры компактными массивами.
 export type GraphHub = {

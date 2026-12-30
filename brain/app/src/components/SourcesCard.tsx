@@ -1,5 +1,5 @@
 import type { SourceRow, Sources, Sync } from "../api";
-import { dm, hm, n, plural, RECORDS, sourceColor, words } from "../format";
+import { dm, hm, n, RECORDS, sourceColor, words } from "../format";
 
 const running = (s: Sync | null) => s?.state === "sync" || s?.state === "summarize";
 
@@ -18,8 +18,8 @@ function ago(iso: string): string {
 }
 
 function State({ s }: { s: SourceRow }) {
-  if (!s.records && s.hint) return <span className="hintc">{s.hint}</span>;
-  if (s.error) return <><span className="pill bad">ошибка</span><span className="msg">{s.error}</span></>;
+  if (!s.error && !s.records && s.hint) return <span className="hintc">{s.hint}</span>;
+  if (s.error) return <><span className="pill bad">ошибка</span><span className="msg">{s.error}{s.last_success ? ` Последнее успешное обновление · ${dm(s.last_success)}, ${hm(s.last_success)}` : " Успешных обновлений пока нет."}</span></>;
   if (!s.ran) return <span className="pill">не запускалась</span>;
   const silence = s.silent_days && s.silent_days >= 1
     ? ` · ${s.quiet ? "тихо" : "записей нет"} ${s.silent_days} дн.${s.usual_days ? `, обычно до ${s.usual_days}` : ""}` : "";
@@ -31,7 +31,7 @@ export function SourcesCard({ data, run, starting, onSync }: {
   data: Sources; run: Sync | null; starting: boolean; onSync: () => void;
 }) {
   const keys = data.items.map((s) => ({ source: s.source }));
-  const working = data.items.filter((s) => s.records > 0).length;
+  const updated = data.items.filter((s) => s.last_success && !s.error).length;
   const errors = data.items.filter((s) => s.error);
   const busy = starting || running(run);
   const runs = Math.ceil(data.pending / data.batch_limit);
@@ -41,21 +41,21 @@ export function SourcesCard({ data, run, starting, onSync }: {
       <div className="srcsum">
         <div className="sgroup">
           <div className="srcdots">{data.items.map((s) => <span key={s.source} className={dot(s)} title={s.title} />)}</div>
-          <span className="txt">
-            <b>{working} из {data.items.length}</b> {plural(working, ["источник приносит", "источника приносят", "источников приносят"])} записи
+          <span className="txt" role="status">
+            <b>Успешно обновлены {updated} из {data.items.length}</b>
             {errors.length > 0 && <> · <span className="warn">ошибка: {errors.map((s) => s.title).join(", ")}</span></>}
             {" · "}{data.pending ? `в очереди пересказа ${words(data.pending, RECORDS)}` : "очередь пересказа пуста"}
-            {run?.finished_at && ` · обновлено ${dm(run.finished_at)}, ${hm(run.finished_at)}`}
+            {run?.finished_at && ` · последний цикл ${dm(run.finished_at)}, ${hm(run.finished_at)}`}
           </span>
         </div>
         <span className="sp" />
         <button className="btn primary" type="button" id="syncbtn" disabled={busy} onClick={onSync}>{syncLabel(run, starting)}</button>
         <details className="srcdet" id="srcdet">
-          <summary>Подробно по источникам</summary>
+          <summary>{errors.length ? "Причины ошибок и все источники" : "Подробно по источникам"}</summary>
           <table className="htable">
             <thead><tr><th>Источник</th><th>Состояние</th><th>Записей</th><th className="opt">За неделю</th><th className="opt">Без карточки</th><th className="opt">Ещё идут</th><th className="opt">Пропущено</th></tr></thead>
             <tbody>
-              {data.items.map((s) => (
+              {[...data.items].sort((a, b) => Number(!!b.error) - Number(!!a.error)).map((s) => (
                 <tr key={s.source}>
                   <td><span className={dot(s)} style={s.records && !s.error ? { background: sourceColor(keys, s.source) } : undefined} /> {s.title}</td>
                   <td><State s={s} /></td>

@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import time
@@ -113,7 +114,10 @@ class NotionAPI:
                 if code == 403:
                     raise RuntimeError("Notion: нет права Read content или доступа к странице (HTTP 403)") from None
                 raise RuntimeError(f"Notion: ошибка API (HTTP {code})") from None
-            except (urllib.error.URLError, OSError):
+            except (urllib.error.URLError, OSError, http.client.HTTPException):
+                if attempt < 2:
+                    time.sleep(2 ** attempt)
+                    continue
                 raise RuntimeError("Notion: нет связи с API, повторим в следующий запуск") from None
             except (ValueError, UnicodeError):
                 raise RuntimeError("Notion: API вернул некорректный JSON") from None

@@ -70,7 +70,7 @@ class ChatGPTExportConnector(FileConnector):
     title = "ChatGPT"
     about = "чаты ChatGPT из экспорта"
     empty_hint = ("Пока пусто. Сделай экспорт в ChatGPT (Settings → Data controls → Export data) "
-                  "и положи архив в ~/brain/inbox.")
+                  "и положи архив в ~/Library/Application Support/Second Brain/inbox.")
     one_record_per_file = False  # в одном архиве — все чаты
     detect_forms = ("архив", "архива", "архивов")
     setup_help = ("API для истории у OpenAI нет. В ChatGPT: Settings → Data controls → Export data. "

@@ -141,6 +141,7 @@ def counts(conn: sqlite3.Connection, cfg: dict, topics_total: int) -> dict:
     return {
         "sources_on": sum(1 for m in registry if m["source"] in with_records),
         "sources_all": len(registry),
+        "archive": conn.execute("SELECT COUNT(*) FROM records WHERE source=?", (connectors.MIGRATED_SOURCE,)).fetchone()[0],
         "records": conn.execute("SELECT COUNT(*) FROM records").fetchone()[0],
         "knowledge": knowledge,
         "facts": conn.execute("SELECT COUNT(*) FROM facts WHERE status = 'active'").fetchone()[0],

@@ -11,3 +11,9 @@ menubar/build/
 node_modules/
 # Рабочие материалы других задач (скриншоты, настройки программ) — не часть проекта
 outputs/
+/brain/preferences.local.json
+/brain/profile.location
+
+*.app/
+*.app.zip
+/brain/connectors/AppleReader

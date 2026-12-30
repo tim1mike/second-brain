@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Set
 
+from .apple import Calendar, Reminders, Notes, Journal
 from .base import ApiConnector, Batch, Connector, FileConnector
 from .chatgpt_export import ChatGPTExportConnector
 from .claude_code import ClaudeCodeConnector
@@ -24,7 +25,8 @@ MIGRATED_TITLE = "Локальный архив"
 
 ALL = {c.name: c for c in (ClaudeCodeConnector, CodexConnector, ChatGPTExportConnector, GitHubConnector,
                            GmailConnector, YandexMailConnector, KimiConnector, NotionConnector,
-                           YouTubeConnector, TelegramConnector, DropboxConnector, SpotifyConnector)}
+                           YouTubeConnector, TelegramConnector, DropboxConnector, SpotifyConnector,
+                           Calendar, Reminders, Notes, Journal)}
 
 
 def enabled(cfg: dict, only: str = None) -> List[Connector]:

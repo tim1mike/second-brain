@@ -41,10 +41,12 @@ def render(root: Path = config.ROOT, log: Optional[Path] = None) -> bytes:
         "StandardOutPath": log,
         "StandardErrorPath": log,
     }
-    if launcher := config.load().get("dropbox_launch_helper"):
-        plist["ProgramArguments"] = [str(Path(launcher).expanduser()), "--scheduled-sync"]
-        plist["AssociatedBundleIdentifiers"] = ["com.vladilen.brain-dropbox-sync"]
-        plist["EnvironmentVariables"]["PYTHONDONTWRITEBYTECODE"] = "1"
+    if config.PACKAGED:
+        executable = Path(root).parent / "MacOS/SecondBrain"
+        if not executable.is_file() or not os.access(executable, os.X_OK):
+            raise RuntimeError("Second Brain executable missing")
+        plist["ProgramArguments"] = [str(executable), "--scheduled-sync"]
+        plist["AssociatedBundleIdentifiers"] = ["local.brain.desktop"]
     return plistlib.dumps(plist)
 
 
@@ -75,19 +77,37 @@ def enable(root: Path = config.ROOT) -> str:
     path = plist_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     Path(LOG).parent.mkdir(parents=True, exist_ok=True)
-    _launchctl("bootout", f"{_domain()}/{LABEL}")  # перезапуск с новым plist
-    path.write_bytes(render(root))
-    # bootstrap сразу после bootout иногда отвечает «Bootstrap failed: 5» — launchd ещё выгружает задачу.
-    for attempt in range(BOOTSTRAP_TRIES):
-        out = _launchctl("bootstrap", _domain(), str(path))
-        if out.returncode == 0:
-            break
-        if attempt + 1 < BOOTSTRAP_TRIES:
-            time.sleep(RETRY_DELAY)
-    else:
-        path.unlink(missing_ok=True)  # иначе при следующем входе загрузится вместе с прежним агентом: две синхронизации
-        reason = out.stderr.strip() or f"код {out.returncode}"
-        raise RuntimeError(f"{reason}; попробуй позже: brain autostart on")
+    candidate = render(root)
+    previous = path.read_bytes() if path.exists() else None
+    if previous == candidate and enabled():
+        return "Расписание уже включено"
+    if previous and "state = running" in _launchctl("print", f"{_domain()}/{LABEL}").stdout:
+        raise RuntimeError("Дождись завершения синхронизации")
+    def replace(data):
+        import tempfile
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+            tmp.write(data)
+        os.replace(tmp.name, path)
+    def bootstrap():
+        for attempt in range(BOOTSTRAP_TRIES):
+            result = _launchctl("bootstrap", _domain(), str(path))
+            if result.returncode == 0:
+                return
+            if attempt + 1 < BOOTSTRAP_TRIES:
+                time.sleep(RETRY_DELAY)
+        raise RuntimeError(f"{result.stderr.strip()}; попробуй позже: brain autostart on")
+    replace(candidate)
+    try:
+        _launchctl("bootout", f"{_domain()}/{LABEL}")
+        bootstrap()
+    except BaseException:
+        if previous is None:
+            path.unlink(missing_ok=True)
+        else:
+            replace(previous)
+            if not enabled():
+                bootstrap()
+        raise
     for label in LEGACY_LABELS:  # прежнюю метку снимаем, только когда новая встала
         _unload(label)
     return f"синхронизация каждые 15 минут, журнал: {_log_text()}"

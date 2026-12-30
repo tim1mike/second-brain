@@ -6,6 +6,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
+from . import notion_tasks
 from .timeutil import age_days
 
 # Веса колонок для bm25 в порядке объявления records_fts:
@@ -63,6 +64,7 @@ def search(
     days: Optional[int] = None,
     now: Optional[datetime] = None,
     atom_type: Optional[str] = None,
+    project_ids: Optional[List[int]] = None,
 ) -> List[dict]:
     terms = query_terms(query)
     if not terms:
@@ -79,6 +81,9 @@ def search(
     if source:
         where.append("r.source = ?")
         params.append(source)
+    if project_ids is not None:
+        from .projects import id_sql
+        where.append("r.id IN " + id_sql(project_ids))
     if project_paths is not None:
         if not project_paths:
             return []
@@ -126,7 +131,16 @@ def search(
             "score": round(relevance * (1 - recency_weight + recency_weight * freshness), 4),
         })
     results.sort(key=lambda r: r["score"], reverse=True)
-    return results[:limit]
+    selected = results[:limit]
+    for result in selected:
+        if result["source"] != "notion":
+            continue
+        row = conn.execute("SELECT title,body FROM records WHERE id=?", (result["id"],)).fetchone()
+        info = notion_tasks.task(row["body"]) if row else None
+        if info:
+            result["title"] = row["title"]
+            result["summary"] = " · ".join(filter(None, (info["status"], info["priority"], info["due"])))
+    return selected
 
 
 def get_record(conn: sqlite3.Connection, rid: int) -> Optional[sqlite3.Row]:

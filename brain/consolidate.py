@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Callable, Dict, List, Optional, Tuple, Union
 
-from . import facts, summarize
+from . import facts, notion_memory, reliability, summarize
 
 OPS = ("add", "replace", "close", "cancel", "same", "outdated")
 # Большой теме не нужно показывать всю историю: хватает фактов, которые упоминали последними.
@@ -102,6 +102,10 @@ def apply(conn: sqlite3.Connection, topic_id: int, cand: sqlite3.Row, op: str,
     if op != "add" and (target is None or target["topic_id"] not in family
                         or (op != "outdated" and target["status"] != "active")):
         op = "add"
+    if op in ("replace", "same", "outdated") and not reliability.comparable(target, cand):
+        op = "add"
+    if op in ("close", "cancel") and target["type"] not in ("task", "agreement", "idea"):
+        op = "add"
     if op in ("replace", "close", "cancel") and cand["valid_from"] < target["valid_from"]:
         op = "outdated"  # правило времени: более старый исходник не меняет более свежий факт
     if op in ("replace", "close", "cancel") and target["author"] == "human":
@@ -133,6 +137,11 @@ def pending_by_family(conn: sqlite3.Connection) -> Dict[int, List[dict]]:
     У каждого кандидата topic_id — его собственная тема; новые темы создаются здесь."""
     groups: Dict[int, List[dict]] = {}
     for c in conn.execute("SELECT * FROM fact_candidates WHERE status = 'pending' ORDER BY valid_from, id").fetchall():
+        row = conn.execute("SELECT source,title,body FROM records WHERE id=?", (c["record_id"],)).fetchone()
+        if row and notion_memory.excludes(notion_memory.policy(row), c["type"], c["text"]):
+            conn.execute("UPDATE fact_candidates SET status='skipped', result='notion_policy' WHERE id=?",
+                         (c["id"],))
+            continue
         topic = facts.get_or_create_topic(conn, c["topic"], c["topic_kind"], parent=c["topic_parent"])
         groups.setdefault(facts.root_of(conn, topic["id"]), []).append(dict(c, topic_id=topic["id"]))
     conn.commit()
@@ -142,7 +151,7 @@ def pending_by_family(conn: sqlite3.Connection) -> Dict[int, List[dict]]:
 def run(conn: sqlite3.Connection, cfg: dict, log: Callable[[str], None] = print) -> Optional[Tuple[int, int]]:
     llm = cfg["llm"]
     if not summarize.configured(llm):
-        log("сведение фактов пропущено: в config.json не задана модель (llm.base_url и llm.model)")
+        log("Consolidation skipped: missing model settings in config.json (llm.base_url и llm.model)")
         return None
     knowledge = cfg["knowledge"]
     size = int(knowledge["batch_size"])
@@ -169,10 +178,16 @@ def run(conn: sqlite3.Connection, cfg: dict, log: Callable[[str], None] = print)
                                  [(str(exc)[:500], c["id"]) for c in chunk])
                 conn.commit()
                 failed += 1
-                log(f"  тема «{topic['name']}» не сведена: {exc}")
+                log(f"  topic #{root_id} consolidation failed: {type(exc).__name__}")
                 break  # остальные кандидаты темы ждут: порядок по времени важен
             placed: Dict[str, int] = {}  # "cN" → факт, на который пришёлся кандидат N этой пачки
             for index, cand in enumerate(chunk, 1):
+                # Пока модель отвечала, синхронизация могла заменить версию карточки.
+                claimed = conn.execute("""UPDATE fact_candidates SET status='applied'
+                    WHERE id=? AND status='pending' AND record_id=? AND valid_from=? AND text=?""",
+                    (cand["id"], cand["record_id"], cand["valid_from"], cand["text"]))
+                if not claimed.rowcount:
+                    continue
                 op, target = chosen.get(index, ("add", None))
                 if isinstance(target, str):
                     target = placed.get(target)
@@ -180,8 +195,10 @@ def run(conn: sqlite3.Connection, cfg: dict, log: Callable[[str], None] = print)
                 placed[f"c{index}"] = fact_id
                 conn.execute("UPDATE fact_candidates SET status = 'applied', result = ?, error = NULL WHERE id = ?",
                              (result, cand["id"]))
+            for duplicate in reliability.duplicate_events(conn):
+                facts.change_status(conn, duplicate, "dropped")
             conn.commit()
         else:
             done += 1
-    log(f"сведено тем {done}, ошибок {failed}, кандидатов в очереди {pending_count(conn)}")
+    log(f"Topics consolidated {done}, failed {failed}, pending candidates {pending_count(conn)}")
     return done, failed

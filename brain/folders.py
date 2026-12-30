@@ -23,10 +23,10 @@ def index(conn: sqlite3.Connection) -> Dict[str, dict]:
     """Папки базы: ключ → {"name", "records": [id]} (записи свежие сверху)."""
     out: Dict[str, dict] = {}
     seen: Dict[Optional[str], tuple] = {}
-    for rid, project in conn.execute("SELECT id, project FROM records ORDER BY updated_at DESC"):
+    for rid, project, source, title in conn.execute("SELECT id, project, source, title FROM records ORDER BY updated_at DESC"):
         if project not in seen:
             seen[project] = projects.project_key(project)
-        key, name = seen[project]
+        key, name = seen[project] if project else projects.identity(None, source, title)
         if key:
             out.setdefault(key, {"name": name, "records": []})["records"].append(rid)
     return out
@@ -64,7 +64,9 @@ def links(conn: sqlite3.Connection, folders: Optional[Dict[str, dict]] = None) -
         if key in manual:
             out[key] = {"topic_id": manual[key] if manual[key] in tops else None, "origin": "manual", "votes": None}
             continue
-        named = facts.find_topic(conn, key)
+        family = projects.FAMILY.get(key)
+        topic = projects.TOPICS.get(family, family)
+        named = (facts.find_topic(conn, topic) if topic else None) or facts.find_topic(conn, key)
         if named is not None:
             out[key] = {"topic_id": named["id"], "origin": "name", "votes": None}
             continue

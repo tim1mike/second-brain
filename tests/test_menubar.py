@@ -18,13 +18,18 @@ class MenubarTests(unittest.TestCase):
         cls.addClassCleanup(cls.temp.cleanup)
         cls.tmp = Path(cls.temp.name)
         source = Path(__file__).resolve().parents[1] / "menubar"
-        bundle = cls.tmp / "BrainBar.app" / "Contents"
+        contents = cls.tmp / "Second Brain.app" / "Contents"
+        resources = contents / "Resources"
+        resources.mkdir(parents=True)
+        for part in ("bin", "brain"):
+            (resources / part).symlink_to(source.parent / part, target_is_directory=True)
+        bundle = contents
         (bundle / "MacOS").mkdir(parents=True)
         shutil.copyfile(source / "Info.plist", bundle / "Info.plist")
-        cls.binary = bundle / "MacOS" / "BrainBar"
+        cls.binary = bundle / "MacOS" / "SecondBrain"
         subprocess.run(["xcrun", "swiftc", "-swift-version", "5", "-parse-as-library",
                         "-module-cache-path", str(cls.tmp / "cache"), "-o", str(cls.binary),
-                        str(source / "BrainBar.swift"), str(source / "MenuViews.swift"),
+                        str(source / "Desktop.swift"), str(source / "Briefing.swift"), str(source / "BrainBar.swift"), str(source / "MenuViews.swift"),
                         str(source / "ModelSettings.swift")],
                        check=True, capture_output=True, timeout=120)
 
@@ -78,6 +83,31 @@ class MenubarTests(unittest.TestCase):
         self.assertIn("Kimi Code. Подробности — в журнале.", menu)
         self.assertIn("\nОткрыть журнал ошибок\n", menu)
         self.assertNotIn("Всё синхронизировано", menu)
+
+    def test_sources_group_by_developer_then_type(self):
+        titles = {
+            "claude_code": "Claude Code", "codex": "Codex", "chatgpt": "ChatGPT",
+            "gmail": "Gmail", "youtube": "YouTube", "dropbox": "Dropbox", "notion": "Notion",
+            "apple_notes": "Apple Notes", "apple_reminders": "Apple Reminders", "unknown": "Unknown",
+        }
+        self.status["sources"] = {key: {"records": 10, "summarized": 4} for key in titles}
+        self.status["sources_meta"] = [
+            {"source": key, "title": title} for key, title in titles.items()
+        ]
+        menu = self.dump()
+        for group, products in {
+            "OpenAI": ("Codex", "ChatGPT"), "Google": ("Gmail", "YouTube"),
+            "Apple": ("Apple Notes", "Apple Reminders"),
+            "Документы и файлы": ("Dropbox", "Notion"),
+            "Другие источники": ("Claude Code", "Unknown"),
+        }.items():
+            self.assertIn("\n    " + group + "\n" + "".join(
+                f"    {product}: 10 записей, 4 карточек\n" for product in products
+            ), menu)
+        self.assertNotIn("\n    ИИ\n", menu)
+        self.assertEqual(menu.count("Apple Notes: 10 записей"), 1)
+        del self.status["sources"]["apple_reminders"]
+        self.assertNotIn("\n    Apple\n", self.dump())
 
     def test_running_sync_disables_duplicate_run(self):
         self.status.update(state="sync", pid=os.getpid())

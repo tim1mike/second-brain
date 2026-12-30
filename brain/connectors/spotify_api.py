@@ -242,4 +242,4 @@ class SpotifyAPI:
                                     "description": playlist.get("description"), "items": items}]}
             yield Batch(list(playlist_records(data, stamp)), json.dumps(state))
         if incomplete:
-            print(f"Spotify: {incomplete} плейлистов сохранены по названию и ссылке; их состав API не отдаёт.")
+            print(f"Spotify: {incomplete} playlists saved with name and link only. The API did not return their tracks.")

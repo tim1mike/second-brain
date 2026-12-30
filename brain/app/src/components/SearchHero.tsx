@@ -91,7 +91,7 @@ export function SearchHero({ home, query = "", onOpen }: { home: Home; query?: s
     <div className="hero rise">
       <h1>Что вспомнить?</h1>
       <p className="sub">
-        {words(c.records, RECORDS)} из {words(c.sources_on, ["источника", "источников", "источников"])}: разговоры с ИИ, почта, GitHub, Notion, YouTube, Telegram
+        {words(c.records, RECORDS)} · Источники с записями {c.sources_on}{c.archive > 0 && ` · Локальный архив ${n(c.archive)}`}
       </p>
       <div className="finder" id="finder" role="search" ref={box}>
         <Icon name="search" />

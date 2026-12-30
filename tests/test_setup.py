@@ -235,7 +235,7 @@ class CliCommandTests(unittest.TestCase):
         out = io.StringIO()
         with mock.patch.object(config, "ROOT", Path(tempfile.mkdtemp())), redirect_stdout(out):
             self.assertEqual(cli.main(["update"]), 1)
-        self.assertIn("не через git", out.getvalue())
+        self.assertIn("not a Git checkout", out.getvalue())
 
     def run_update(self, enabled=True, enable_error=None, running=None):
         """brain update на подменённых git, launchd и server.json: ни один настоящий процесс не затрагивается."""

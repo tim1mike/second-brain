@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Optional, Tuple
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import __version__, base_views, config, dashboard, db, folders, graph_views, setup_views, topic_views, views
+from . import __build__, __version__, base_views, config, dashboard, db, folders, graph_views, setup_views, topic_views, views
 
 DIST = Path(__file__).resolve().parent / "app" / "dist"
 DEFAULT_PORT = 8787
@@ -38,6 +38,8 @@ MAX_BODY = 64 * 1024
 
 def installed_version() -> str:
     root = Path(__file__).resolve().parent.parent
+    if config.PACKAGED:
+        return f"v{__version__} · Build {__build__}"
     if (root / ".git").exists():
         try:
             revision = subprocess.check_output(
@@ -54,7 +56,7 @@ def installed_version() -> str:
             return f"v{__version__} · {revision}"
     except OSError:
         pass
-    return f"v{__version__} · ревизия неизвестна"
+    return f"v{__version__} · Unknown revision"
 
 
 class ApiError(Exception):
@@ -395,26 +397,28 @@ def read_state(cfg: dict) -> Optional[dict]:
 def serve(cfg: dict, port: int = DEFAULT_PORT, open_browser: bool = False, dev: bool = False,
           dist: Path = DIST) -> int:
     """brain serve: поднять сервер и работать до Ctrl+C. Если сервер уже есть — только открыть браузер."""
-    running = read_state(cfg)
+    # A desktop window must serve its own code, even with an older browser server running.
+    desktop = os.environ.get("BRAIN_DESKTOP") == "1"
+    running = None if desktop else read_state(cfg)
     if running:
-        print(f"Сервер уже работает: http://127.0.0.1:{running['port']}/")
+        print(f"Server already running: http://127.0.0.1:{running['port']}/")
         if open_browser:
             subprocess.run(["/usr/bin/open", open_url(running["port"], running["token"])], check=False)
         return 0
     if not (Path(dist) / "index.html").is_file():
-        print("Нет собранного интерфейса (brain/app/dist). Собери: cd brain/app && npm ci && npm run build",
+        print("Missing UI bundle (brain/app/dist). Run: cd brain/app && npm ci && npm run build",
               file=sys.stderr)
         return 1
-    httpd, app = make_server(cfg, port, dist=dist, dev=dev)
+    httpd, app = make_server(cfg, 0 if desktop else port, dist=dist, dev=dev)
     # Темы по всей базе — до открытия браузера: первый экран сразу с темами недели, карточка без ожидания.
     conn = app.connect()
     try:
         app.similar.refresh(conn, cfg)
     finally:
         conn.close()
-    path = write_state(cfg, app.port, app.token)
+    path = None if desktop else write_state(cfg, app.port, app.token)
     url = open_url(app.port, app.token)
-    print(f"Панель: {url}\nОстановить: Ctrl+C", flush=True)
+    print(f"Dashboard: {url}\nStop with Ctrl+C", flush=True)
     if open_browser:
         subprocess.run(["/usr/bin/open", url], check=False)
 
@@ -429,7 +433,8 @@ def serve(cfg: dict, port: int = DEFAULT_PORT, open_browser: bool = False, dev: 
     finally:
         httpd.server_close()
         try:
-            path.unlink()
+            if path is not None:
+                path.unlink()
         except OSError:
             pass
     return 0

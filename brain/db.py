@@ -7,9 +7,10 @@ import sqlite3
 from pathlib import Path
 from typing import List, Optional, Set, Tuple
 
+from . import notion_memory
 from .connectors.base import Record
 from .redact import redact
-from .timeutil import now_iso
+from .timeutil import now_iso, parse
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS records (
@@ -193,9 +194,15 @@ def upsert(conn: sqlite3.Connection, rec: Record) -> str:
     rec.body = redact(rec.body)
     h = content_hash(rec)
     row = conn.execute(
-        "SELECT id, content_hash, location FROM records WHERE source = ? AND external_id = ?",
+        "SELECT id, content_hash, location, updated_at FROM records WHERE source = ? AND external_id = ?",
         (rec.source, rec.external_id),
     ).fetchone()
+    if row and rec.source == "notion":
+        previous, incoming = parse(row["updated_at"]), parse(rec.updated_at)
+        if previous and (not incoming or incoming < previous):
+            return "same"
+        if row["content_hash"] == h and incoming and (not previous or incoming > previous):
+            conn.execute("UPDATE records SET updated_at=? WHERE id=?", (rec.updated_at, row["id"]))
     if row and row["content_hash"] == h:
         # Тот же разговор в другом файле (Codex сжал rollout-….jsonl в .jsonl.zst): поправить только путь.
         if rec.location and rec.location != row["location"]:
@@ -219,6 +226,10 @@ def upsert(conn: sqlite3.Connection, rec: Record) -> str:
              rec.started_at, rec.updated_at, h, now_iso()),
         )
         rid, status = cur.lastrowid, "new"
+    if status == "changed" and rec.source == "notion":
+        conn.execute("""UPDATE fact_candidates SET status='skipped',result='source_changed'
+                        WHERE record_id=? AND status='pending'""", (rid,))
+        notion_memory.on_change(conn, rid)
     reindex(conn, rid)
     return status
 

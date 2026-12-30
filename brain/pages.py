@@ -5,11 +5,12 @@
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from typing import List, Optional, Sequence
 
-from . import facts
+from . import facts, notion_memory, notion_tasks, reliability
 from .timeutil import age_days
 
 TYPE_TITLES = {"state": "Состояние", "decision": "Решения", "task": "Задачи", "agreement": "Договорённости",
@@ -171,23 +172,38 @@ def overview(conn: sqlite3.Connection, cfg: dict, now: Optional[datetime] = None
     knowledge = cfg["knowledge"]
     limits, stale_days = knowledge["overview_limits"], int(knowledge["stale_days"])
     active = _facts(conn, "f.status = 'active'")
-    if not active:
+    plan = notion_memory.current_plan(conn, _now(now))
+    strategic = notion_memory.strategic_priorities(conn)
+    prefs = reliability.preferences(cfg)
+    if not active and not plan and not strategic and not prefs:
         return ("# Обзор\n\nСвод пока пуст: фактов нет. Они появятся после пересказа свежих записей "
                 "или когда пользователь попросит что-то запомнить. Пока ищи в архиве: search, recent, project.")
-    fresh = [f for f in active if not is_stale(f, now, stale_days)]  # просроченное is_stale не прячет
-    me = [f for f in active if f["topic_kind"] == "self"]
+    conflicts = notion_memory.contradictions(active)
+    disputed = {f["id"] for group in conflicts for f in group}
+    fresh = [f for f in active if f["id"] not in disputed and not is_stale(f, now, stale_days)]  # просроченное is_stale не прячет
+    me = [f for f in active if f["topic_kind"] == "self" and f["author"] == "human"
+          and f["type"] in ("state", "decision") and not f["conflict_note"] and f["id"] not in disputed]
     lines = ["# Обзор", "", "Что верно сейчас по делам пользователя. [№N] — номер факта, id N — запись архива "
              "для get_record. Подробнее по теме — topic, всё открытое — open_items, идеи — ideas."]
+    lines += section("Предпочтения общения", prefs)
+    lines += plan
+    lines += section("Стратегические цели", strategic)
     lines += section("Кто я", [fact_line(conn, f, now) for f in me], limits["self"],
                      f"topic «{me[0]['topic_name']}»" if me else "")
-    lines += section("Приоритеты сейчас", [fact_line(conn, f, now, True) for f in fresh if f["type"] == "priority"],
+    priorities = [f for f in fresh if f["type"] == "priority" and (not plan or f["author"] == "human")]
+    lines += section("Приоритеты сейчас", [fact_line(conn, f, now, True) for f in priorities],
                      limits["priorities"], "topic по теме")
     lines += section("Проекты", project_lines(conn), limits["projects"], "topic по имени проекта")
     lines += section("Открытые задачи и договорённости",
                      [fact_line(conn, f, now, True) for f in open_sorted(f for f in fresh if f["type"] in OPEN_TYPES)],
                      limits["open"], "open_items")
-    lines += section(f"Что поменялось за {CHANGES_DAYS} дней", changes(conn, now), limits["changes"], "topic по теме")
-    lines += section("Расхождения — реши сам", [fact_line(conn, f, now, True) for f in active if f["conflict_note"]])
+    shown = set(re.findall(r"\[№\d+\]", "\n".join(lines)))
+    recent = [line for line in changes(conn, now)
+              if line.split(" ", 1)[0] not in shown or "(было:" in line]
+    lines += section(f"Что поменялось за {CHANGES_DAYS} дней", recent, limits["changes"], "topic по теме")
+    lines += section("Возможные расхождения", [
+        " ↔ ".join(fact_line(conn, f, now, True) for f in group) for group in conflicts])
+    lines += section("Расхождения — проверь", [fact_line(conn, f, now, True) for f in active if f["conflict_note"]])
     return "\n".join(lines)
 
 
@@ -247,6 +263,14 @@ def open_items_page(conn: sqlite3.Connection, cfg: dict, topic: Optional[str] = 
     stale_days = int(cfg["knowledge"]["stale_days"])
     rows = open_sorted(_facts(conn, where, params))
     lines = [f"# {title}"]
+    if not topic:
+        tasks = notion_tasks.items(conn)
+        lines += section("Открытые задачи Notion", tasks) if tasks else notion_memory.current_plan(conn, _now(now))
+    conflicts = notion_memory.contradictions(rows)
+    disputed = {f["id"] for group in conflicts for f in group}
+    rows = [f for f in rows if f["id"] not in disputed]
+    lines += section("Возможные расхождения", [
+        " ↔ ".join(fact_line(conn, f, now, True) for f in group) for group in conflicts])
     lines += section("Просрочено", [fact_line(conn, f, now, True) for f in rows if overdue_days(f, now)])
     lines += section("Открытые", [fact_line(conn, f, now, True) for f in rows
                                   if not overdue_days(f, now) and not is_stale(f, now, stale_days)])

@@ -82,3 +82,13 @@
   .su-finish .sum .long { display: none; }
   .su-finish .btn { flex: 1; justify-content: center; }
 }
+
+.su-steps { grid-template-columns: minmax(0, 1fr); }
+.su-step, .su-body, .su-head h2, .su-provider > *, .su-field { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .su-srcs { grid-template-columns: minmax(0, 1fr); }
+  .su-step { padding: 14px; }
+  .su-step input, .su-step select, .su-step textarea { max-width: 100%; }
+  .su-row, .su-head, .su-cmd, .su-acts { flex-wrap: wrap; }
+  .su-step pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+}

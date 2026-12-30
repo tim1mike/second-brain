@@ -51,7 +51,7 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertIn("Обновляю", second.stdout)
 
-    def test_last_step_builds_menubar_and_opens_setup_in_browser(self):
+    def test_last_step_builds_desktop_without_browser(self):
         # Заглушки: сборка значка отмечает себя, brain записывает свои аргументы — сервер панели в фоне.
         (self.repo / "menubar").mkdir()
         build = self.repo / "menubar" / "build.sh"
@@ -65,12 +65,8 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.home / "menubar-built").exists())
         args = self.home / "brain-args"
-        for _ in range(50):  # сервер панели запускается в фоне
-            if args.exists():
-                break
-            time.sleep(0.1)
-        self.assertEqual(args.read_text().strip(), "serve --open")
-        self.assertIn("настройку в браузере", result.stdout)
+        self.assertFalse(args.exists())
+        self.assertEqual(os.readlink(self.home/".local/bin/brain"),str(self.home/"Applications/Second Brain.app/Contents/Resources/bin/brain"))
 
     def test_menubar_failure_does_not_stop_install(self):
         (self.repo / "menubar").mkdir()
@@ -81,7 +77,7 @@ class InstallTests(unittest.TestCase):
         subprocess.run(GIT + ["-C", str(self.repo), "commit", "-qm", "broken build"], check=True)
         result = self.install(open_panel=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Значок собрать не получилось", result.stdout)
+        self.assertIn("Не удалось собрать приложение", result.stdout)
 
     def test_refuses_foreign_folder(self):
         (self.home / "brain").mkdir()

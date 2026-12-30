@@ -297,9 +297,11 @@ class RegistryTests(unittest.TestCase):
     def test_every_connector_is_described(self):
         reg = connectors.registry()
         self.assertEqual([r["source"] for r in reg],
-                         ["claude_code", "codex", "chatgpt", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram", "dropbox", "spotify"])
+                         ["claude_code", "codex", "chatgpt", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram", "dropbox", "spotify",
+                          "apple_calendar", "apple_reminders", "apple_notes", "apple_journal"])
         self.assertEqual([r["connector"] for r in reg],
-                         ["claude_code", "codex", "chatgpt_export", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram", "dropbox", "spotify"])
+                         ["claude_code", "codex", "chatgpt_export", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram", "dropbox", "spotify",
+                          "apple_calendar", "apple_reminders", "apple_notes", "apple_journal"])
         for r in reg:
             self.assertTrue(r["title"] and r["about"], r)
         types = {r["source"]: r["type"] for r in reg}
@@ -1813,7 +1815,7 @@ class MCPTests(unittest.TestCase):
         self.assertEqual(replies[1]["result"]["protocolVersion"], "2025-06-18")
         self.assertEqual([t["name"] for t in replies[2]["result"]["tools"]],
                          ["search", "get_record", "recent", "project", "overview", "topic", "open_items", "ideas",
-                          "remember", "set_status"])
+                          "profile", "remember", "set_status"])
         writes = {"remember", "set_status"}
         self.assertIn("legacy", replies[2]["result"]["tools"][0]["inputSchema"]["properties"]["source"]["enum"])
         self.assertTrue(all(t["annotations"]["readOnlyHint"] == (t["name"] not in writes)

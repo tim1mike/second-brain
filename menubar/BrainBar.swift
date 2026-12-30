@@ -6,12 +6,9 @@ import AppKit
 import ServiceManagement
 
 let home = NSHomeDirectory()
-/// Папку проекта вписывает menubar/build.sh в Info.plist (BrainDir); сборка без неё — ~/brain.
-let brainDir: String = {
-    if let dir = Bundle.main.object(forInfoDictionaryKey: "BrainDir") as? String, !dir.isEmpty { return dir }
-    return home + "/brain"
-}()
-let statusPath = brainDir + "/data/status.json"
+let brainDir = Bundle.main.resourceURL!.path
+let supportDir = home + "/Library/Application Support/Second Brain"
+let statusPath = supportDir + "/data/status.json"
 let logPath = home + "/Library/Logs/brain-sync.log"
 let agentLabel = "local.brain.sync"  // brain/autostart.py, LABEL
 let syncInterval: TimeInterval = 15 * 60  // агент запускается в :00, :15, :30 и :45
@@ -77,7 +74,7 @@ func run(_ path: String, _ args: [String], stdout: FileHandle? = nil) -> Int32 {
     return process.terminationStatus
 }
 
-final class BrainBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class BrainBar: NSObject, NSMenuDelegate {
     var item: NSStatusItem?
     let menu = NSMenu()
     var status: [String: Any] = [:]
@@ -95,10 +92,7 @@ final class BrainBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var loadingModelSettings = false
     var processorView: ProcessorView?
     var modelWindow: ModelSettingsWindow?
-    /// Сервер панели, запущенный из значка. Живёт, пока работает значок.
-    var serverProcess: Process?
-
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    func start() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let image = NSImage(systemSymbolName: "brain", accessibilityDescription: "Второй мозг") {
             image.isTemplate = true
@@ -111,32 +105,13 @@ final class BrainBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.item = item
         refresh()
         loadModelSettings()
-        installEditingMenu()
+
         let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.refresh() }
         RunLoop.main.add(timer, forMode: .common) // Продолжать обновлять прогресс и при открытом меню.
         self.timer = timer
     }
 
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        openModelSettings()
-        return true
-    }
-
-    /// Стандартные команды редактирования для полей окна настроек, включая вставку ключа.
-    func installEditingMenu() {
-        let main = NSMenu()
-        let appMenu = NSMenu()
-        let appItem = NSMenuItem(); appItem.submenu = appMenu; main.addItem(appItem)
-        command("Модель и провайдер…", #selector(openModelSettings), icon: "sparkles", key: ",", in: appMenu)
-        command("Завершить BrainBar", #selector(quit), icon: "power", key: "q", in: appMenu)
-        let edit = NSMenu(title: "Правка")
-        let editItem = NSMenuItem(); editItem.submenu = edit; main.addItem(editItem)
-        for (title, action, key) in [("Вырезать", "cut:", "x"), ("Копировать", "copy:", "c"),
-                                     ("Вставить", "paste:", "v"), ("Выбрать всё", "selectAll:", "a")] {
-            edit.addItem(withTitle: title, action: NSSelectorFromString(action), keyEquivalent: key)
-        }
-        NSApp.mainMenu = main
-    }
+    var showDashboard: (() -> Void)?
 
     // MARK: состояние
 
@@ -204,7 +179,7 @@ final class BrainBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let s = data[key] ?? [:]
             let name = sourceName(key)
             let error = syncErrors.first { sourceName($0["source"] as? String ?? "") == name }?["error"] as? String
-            return SourceSummary(name: name, records: s["records"] as? Int ?? 0,
+            return SourceSummary(key: key, name: name, records: s["records"] as? Int ?? 0,
                                  cards: s["summarized"] as? Int ?? 0, error: error)
         }
     }
@@ -272,7 +247,7 @@ final class BrainBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func summary() -> MenuSummary {
         let total = sources.reduce(0) { $0 + $1.records }
-        let counts = "\(total) \(plural(total, "запись", "записи", "записей")) · \(sources.count) \(plural(sources.count, "источник", "источника", "источников"))"
+        let counts = "\(total) \(plural(total, "запись", "записи", "записей")) · \(sources.filter { $0.key != "legacy" }.count) \(plural(sources.filter { $0.key != "legacy" }.count, "источник", "источника", "источников"))"
         let timing = lastSync.map { "Запуск в \(clockFormatter.string(from: $0)) · Следующий в \(clockFormatter.string(from: nextRun()))" }
             ?? "Автоматически каждые 15 минут"
         var detail = ""
@@ -340,7 +315,7 @@ final class BrainBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         summaryView = view
         menu.addItem(header)
         menu.addItem(.separator())
-        command("Открыть базу", #selector(openDashboard), icon: "rectangle.grid.2x2", key: "o")
+        command("Открыть базу в Second Brain", #selector(openDashboard), icon: "rectangle.grid.2x2", key: "o")
         syncItem = command(syncTitle, #selector(syncNow), icon: "arrow.triangle.2.circlepath", key: "r", enabled: !busy)
 
         let recent = status["recent"] as? [[String: Any]] ?? []
@@ -357,10 +332,11 @@ final class BrainBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if needsAttention { command("Открыть журнал ошибок", #selector(openLog), icon: "exclamationmark.bubble") }
         menu.addItem(.separator())
+        let sources = self.sources
         if !sources.isEmpty {
-            let sub = submenu("Источники · \(sources.count)", icon: "square.stack.3d.up")
+            let sub = submenu("Источники · \(sources.filter { $0.key != "legacy" }.count)", icon: "square.stack.3d.up")
             let table = NSMenuItem(title: "Статистика источников", action: nil, keyEquivalent: "")
-            table.view = SourcesView(sources)
+            table.view = SourcesView(sourceGroups(sources))
             sub.addItem(table)
         }
         let settings = submenu("Настройки", icon: "gearshape")
@@ -375,9 +351,9 @@ final class BrainBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
             SMAppService.mainApp.status == .enabled ? .on : .off
         settings.addItem(.separator())
         command("Открыть журнал", #selector(openLog), icon: "doc.plaintext", in: settings)
-        command("Открыть папку проекта", #selector(openFolder), icon: "folder", in: settings)
+        command("Открыть папку данных", #selector(openFolder), icon: "folder", in: settings)
         menu.addItem(.separator())
-        command("Завершить BrainBar", #selector(quit), icon: "power", key: "q").toolTip =
+        command("Завершить Second Brain", #selector(quit), icon: "power", key: "q").toolTip =
             "Синхронизация продолжит работать по расписанию."
     }
 
@@ -448,32 +424,9 @@ final class BrainBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Панель-приложение: `brain serve --open` поднимает локальный сервер и открывает браузер.
-    /// Если сервер уже работает (наш или из терминала), команда только открывает браузер и сразу выходит.
     @objc func openDashboard() {
         actionError = nil
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: brainDir + "/bin/brain")
-        process.arguments = ["serve", "--open"]
-        process.standardOutput = FileHandle.nullDevice
-        process.terminationHandler = { [weak self] finished in
-            // Код 1 — сервер не стартовал (например, интерфейс не собран). Сигнал TERM при выходе ошибкой не считаем.
-            guard finished.terminationReason == .exit, finished.terminationStatus != 0 else { return }
-            DispatchQueue.main.async {
-                self?.actionError = "Не удалось открыть базу"
-                self?.refresh()
-            }
-        }
-        do { try process.run() } catch {
-            actionError = "Не удалось открыть базу"
-            refresh()
-            return
-        }
-        if serverProcess?.isRunning != true { serverProcess = process }
-    }
-
-    func applicationWillTerminate(_ notification: Notification) {
-        if let server = serverProcess, server.isRunning { server.terminate() }
+        showDashboard?()
     }
 
     @objc func openLog() {
@@ -481,7 +434,7 @@ final class BrainBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func openFolder() {
-        NSWorkspace.shared.open(URL(fileURLWithPath: brainDir))
+        NSWorkspace.shared.open(URL(fileURLWithPath: supportDir))
     }
 
     /// Карточка и расшифровка — во временный файл, который откроется в текстовом редакторе.
@@ -536,24 +489,11 @@ final class BrainBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
             print(mi.title + (!mi.isEnabled ? " [недоступно]" : "") + (mi.hasSubmenu ? "  ▸" : ""))
             for sub in mi.submenu?.items ?? [] { print("    " + sub.title) }
         }
-        for source in sources { print("    \(source.name): \(source.records) записей, \(source.cards) карточек") }
-    }
-}
-
-@main
-struct BrainBarMain {
-    static func main() {
-        let app = NSApplication.shared
-        let bar = BrainBar()
-        if CommandLine.arguments.contains("--dump") {
-            if let i = CommandLine.arguments.firstIndex(of: "--status"), i + 1 < CommandLine.arguments.count {
-                bar.inputPath = CommandLine.arguments[i + 1]
+        for group in sourceGroups(sources) {
+            if let title = group.title { print("    \(title)") }
+            for source in group.rows {
+                print("    \(source.name): \(source.records) записей, \(source.cards) карточек")
             }
-            bar.dump()
-            return
         }
-        app.delegate = bar
-        app.setActivationPolicy(.accessory)
-        withExtendedLifetime(bar) { app.run() } // NSApplication не удерживает delegate.
     }
 }

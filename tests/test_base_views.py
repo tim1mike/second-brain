@@ -111,6 +111,21 @@ class TypesAndMarkdownTests(BaseCase):
 
 
 class SourcesTests(BaseCase):
+    def test_apple_error_with_records_and_local_archive(self):
+        from brain import views
+        for source in ("apple_calendar", "apple_notes", "apple_reminders", "apple_journal", "legacy"):
+            db.upsert(self.conn, Record(source, source, source, "text", "2026-11-25T10:00:00Z"))
+        self.conn.execute("INSERT INTO sync_state(source, last_run_at, last_success_at, last_error) VALUES "
+                          "('apple_calendar','2026-11-28T10:00:00Z','2026-11-27T10:00:00Z','access')")
+        data = base_views.sources(self.conn, self.cfg, NOW)
+        counts = views.counts(self.conn, self.cfg, 0)
+        self.assertEqual(data["records"], counts["records"])
+        self.assertEqual(data["archive"], 1)
+        self.assertEqual(counts["sources_on"], 6)
+        self.assertEqual(sum(bool(s["records"]) for s in data["items"]), 6)
+        row = next(s for s in data["items"] if s["source"] == "apple_calendar")
+        self.assertEqual((row["records"], row["error"], row["last_success"]), (1, "access", "2026-11-27T10:00:00Z"))
+
     def test_sources_table(self):
         self.conn.execute("INSERT INTO sync_state (source, last_run_at, last_success_at, last_error) VALUES "
                           "('gmail', '2026-11-28T10:00:00Z', '2026-11-27T10:00:00Z', 'нет связи')")

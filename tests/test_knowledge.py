@@ -545,7 +545,7 @@ class PagesTests(unittest.TestCase):
         self.assertIn("Свод пока пуст", pages.overview(self.conn, self.cfg, now=NOW))
 
     def test_overview_sections(self):
-        self.add(self.me, "state", "Программист с 2012 года", "2026-11-01T00:00:00Z")
+        self.add(self.me, "state", "Программист с 2012 года", "2026-11-01T00:00:00Z", author="human")
         self.add(self.club, "priority", "Серия про второй мозг", "2026-11-25T00:00:00Z")
         old = self.add(self.club, "state", "Цена 5000", "2026-11-01T00:00:00Z")
         new = self.add(self.club, "state", "Цена 7000", "2026-11-26T00:00:00Z")

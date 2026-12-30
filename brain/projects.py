@@ -41,6 +41,13 @@ def configure(cfg: Optional[dict]) -> None:
     """Настройки из config.json: project_aliases {«как в базе»: «каким проектом считать»}
     и project_ignore — шаблоны путей или имён, которые проектом не считаются."""
     cfg = cfg or {}
+    global FAMILY, PATTERNS, TOPICS
+    families = cfg.get("project_families", {})
+    FAMILY = {_slug(alias): name for name, variants in families.items() for alias in (name, *variants)}
+    PATTERNS = [(name, re.compile(r"(?<![\w-])(?:" + "|".join(
+        re.escape(v).replace(r"\ ", r"[ _-]+") for v in (name, *variants)) + r")(?![\w-])", re.I))
+        for name, variants in families.items()]
+    TOPICS = cfg.get("project_topics", {})
     _aliases.clear()
     _aliases.update({_slug(k): str(v) for k, v in (cfg.get("project_aliases") or {}).items()})
     _ignore[:] = [str(x) for x in (cfg.get("project_ignore") or [])]
@@ -66,21 +73,52 @@ def project_key(project: Optional[str]) -> Tuple[str, str]:
     return key, name
 
 
+# Project families are views. Keep original identifiers for manual folder bindings.
+FAMILY = {}
+PATTERNS = []
+TOPICS = {}
+TITLE_SOURCES = {"chatgpt", "claude_code", "codex", "kimi", "dropbox", "github", "legacy",
+                 "apple_calendar", "apple_reminders", "apple_notes", "apple_journal"}
+
+
+def identity(project, source="", title=""):
+    key, name = project_key(project)
+    if key in FAMILY:
+        name = FAMILY[key]
+        return _slug(name), name
+    if not key and not project and source in TITLE_SOURCES:
+        matches = [label for label, pattern in PATTERNS if pattern.search((title or "")[:512])]
+        if len(matches) == 1:
+            return _slug(matches[0]), matches[0]
+    return key, name
+
+
 def listing(conn: sqlite3.Connection) -> List[dict]:
-    """Проекты базы, свежие сверху. Записи без проекта — элемент с пустым ключом."""
-    groups: Dict[str, dict] = {}
-    for r in conn.execute("SELECT project, COUNT(*) AS n, MAX(updated_at) AS latest FROM records GROUP BY project"):
-        key, name = project_key(r["project"])
-        g = groups.setdefault(key, {"key": key, "names": Counter(), "paths": [], "count": 0, "latest": ""})
-        g["names"][name] += r["n"]
-        if r["project"]:
-            g["paths"].append(r["project"])
-        g["count"] += r["n"]
-        g["latest"] = max(g["latest"], r["latest"] or "")
-    items = [{"key": g["key"], "name": g["names"].most_common(1)[0][0], "paths": sorted(g["paths"]),
-              "count": g["count"], "latest": g["latest"]} for g in groups.values()]
-    items.sort(key=lambda p: p["latest"], reverse=True)
-    return items
+    groups = {}
+    cache = {}
+    for rid, path, source, title, updated in conn.execute(
+            "SELECT id,project,source,title,updated_at FROM records ORDER BY updated_at DESC,id DESC"):
+        if path and path in cache:
+            key, name = cache[path]
+        else:
+            key, name = identity(path, source, title)
+            if path:
+                cache[path] = (key, name)
+        g = groups.setdefault(key, {"key": key, "names": Counter(), "paths": set(), "ids": [], "latest": updated or ""})
+        g["names"][name] += 1
+        if path:
+            g["paths"].add(path)
+        g["ids"].append(rid)
+    for g in groups.values():
+        g["name"] = g.pop("names").most_common(1)[0][0]
+        g["paths"] = sorted(g["paths"])
+        g["count"] = len(g["ids"])
+    return list(groups.values())
+
+
+def id_sql(ids):
+    # IDs come from SQLite. Avoid SQLite's parameter limit on large histories.
+    return "(" + ",".join(str(int(i)) for i in ids) + ")"
 
 
 def find(conn: sqlite3.Connection, name: str) -> dict:
@@ -89,7 +127,7 @@ def find(conn: sqlite3.Connection, name: str) -> dict:
     if not query:
         raise ProjectError("Не указано имя проекта.")
     items = [p for p in listing(conn) if p["key"]]
-    key = project_key(query)[0]
+    key = identity(query)[0]
     exact = [p for p in items if p["key"] == key]
     if len(exact) == 1:
         return exact[0]

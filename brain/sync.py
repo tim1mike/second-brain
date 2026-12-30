@@ -11,7 +11,7 @@ import sqlite3
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
-from . import connectors, db
+from . import connectors, db, notion_tasks, diagnostics
 from .timeutil import parse
 
 # launchd стартует в :00, :15, :30 и :45, а прогон длится минуты: без запаса
@@ -136,6 +136,8 @@ def _sync_api(conn: sqlite3.Connection, connector, prefixes: List[str],
                 status = db.upsert(conn, rec)
                 new += status == "new"
                 changed += status == "changed"
+            if connector.name == "notion":
+                notion_tasks.refresh(conn)
             db.set_cursor(conn, connector.name, batch.cursor)
             conn.commit()
             counts["new"] += new
@@ -158,15 +160,15 @@ def sync(cfg: dict, conn: sqlite3.Connection, only: Optional[str] = None,
     prefixes = excluded_prefixes(cfg)
     removed = purge_excluded(conn, prefixes) if prefixes else 0
     if removed:
-        log(f"удалено записей из исключённых проектов: {removed}")
+        log(f"Excluded project records removed: {removed}")
     for connector in connectors.enabled(cfg, only):
         left = 0.0 if (only or rescan) else seconds_left(conn, connector, now)
         if left:
-            log(f"{connector.name}: рано, следующий запуск через {int(left // 60) + 1} мин")
+            log(f"{connector.name}: next run in {int(left // 60) + 1} min")
             continue
         removed = purge_connector(conn, connector)
         if removed:
-            log(f"{connector.name}: удалено исключённых записей: {removed}")
+            log(f"{connector.name}: excluded records removed: {removed}")
         if isinstance(connector, connectors.ApiConnector):
             counts, error = _sync_api(conn, connector, prefixes, rescan)
         else:
@@ -174,8 +176,8 @@ def sync(cfg: dict, conn: sqlite3.Connection, only: Optional[str] = None,
         db.record_run(conn, connector.name, error, counts["new"], counts["changed"])
         conn.commit()
         totals[connector.name] = counts
-        log(f"{connector.name}: новых {counts['new']}, изменённых {counts['changed']}, "
-            f"ждут тишины {counts['waiting']}, исключено {counts['excluded']}, ошибок {counts['errors']}")
+        log(f"{connector.name}: new {counts['new']}, changed {counts['changed']}, "
+            f"waiting {counts['waiting']}, excluded {counts['excluded']}, errors {counts['errors']}")
         if error:
-            log(f"  {error}")
+            log(f"  {connector.name}: {diagnostics.reason(error)}")
     return totals

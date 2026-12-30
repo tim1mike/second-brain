@@ -7,7 +7,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Tuple
 
-from . import projects, render
+from . import projects, render, notion_tasks
 from .timeutil import parse
 
 # Основные знания идут первыми и в этом порядке; команды и факты — счётчиком.
@@ -104,7 +104,7 @@ def recent(conn: sqlite3.Connection, days=3, project: Optional[str] = None, sour
     groups: dict = {}
     count = 0
     for r in conn.execute(sql + " ORDER BY updated_at DESC", params):
-        key, name = projects.project_key(r["project"])
+        key, name = projects.identity(r["project"], r["source"], r["title"])
         if wanted and key != wanted["key"]:
             continue
         count += 1
@@ -154,25 +154,50 @@ def _project_list(conn: sqlite3.Connection) -> str:
     return f"Проектов: {len(keyed)}, записей без проекта: {loose}" + ("\n\n" + "\n".join(lines) if lines else "")
 
 
-def project(conn: sqlite3.Connection, name: Optional[str] = None) -> str:
+def project(conn: sqlite3.Connection, name: Optional[str] = None, offset=0) -> str:
     """Без имени — список проектов. С именем — пути, источники, последние записи, решения и задачи."""
     if not (name or "").strip():
         return _project_list(conn)
+    offset = int_arg(offset, "offset", 0, None)
     p = projects.find(conn, name)
-    rows = [r for r in conn.execute(
-        """SELECT id, source, title, ai_title, summary, project, started_at, updated_at, atoms
-           FROM records WHERE project IS NOT NULL ORDER BY updated_at DESC""")
-        if projects.project_key(r["project"])[0] == p["key"]]
+    rows = conn.execute(
+        f"""SELECT id, source, title, ai_title, summary, project, started_at, updated_at, atoms
+           FROM records WHERE id IN {projects.id_sql(p["ids"])} ORDER BY updated_at DESC,id DESC""").fetchall()
     sources = Counter(render.source_name(r["source"]) for r in rows)
     first = min((r["started_at"] or r["updated_at"]) for r in rows)[:10]
     parts = [f"Проект {p['name']}\n"
              f"Пути: {'; '.join(p['paths'])}\n"
              f"Записей: {len(rows)} ({', '.join(f'{s} {c}' for s, c in sources.most_common())})"
              f" · {first} — {rows[0]['updated_at'][:10]}"]
-    lines = ["Последние записи:"]
-    for r in rows[:CARD_RECORDS]:
+    inferred = [str(r["id"]) for r in rows if not r["project"]]
+    if inferred:
+        parts.append(f"По названию (предположительно): {len(inferred)}, последние ID " + ", ".join(inferred[:10]))
+    goals = notion_tasks.titles(conn)
+    outcomes = []
+    for rid, title, body in conn.execute(
+            f"SELECT id,title,body FROM records WHERE source='notion' AND id IN {projects.id_sql(p['ids'])} ORDER BY updated_at DESC"):
+        task = notion_tasks.task(body)
+        if not task:
+            continue
+        goal = goals.get(task["goal"])
+        suffix = f" → цель {goal[0]} [id {goal[1]}]" if goal else ""
+        if suffix or task["status"] in {"Готово", "Done"}:
+            outcomes.append(f"{task['status']} · {title} [id {rid}]{suffix}")
+    if outcomes:
+        parts.append("Цели и результаты Notion\n" + "\n".join(outcomes[:CARD_ATOMS]))
+    tasks = notion_tasks.items(conn, paths=p["paths"])
+    if tasks:
+        parts.append("Открытые задачи Notion\n" + "\n".join(tasks))
+    if offset >= len(rows):
+        raise ValueError("Достигнут конец истории проекта")
+    lines = ["Последние записи:" if not offset else f"История с записи {offset+1}:"]
+    if offset + CARD_RECORDS < len(rows):
+        lines.append(f"Следующая страница: offset={offset + CARD_RECORDS}")
+    for r in rows[offset:offset + CARD_RECORDS]:
         lines.append(f"[id {r['id']}] {one_line(r['ai_title'] or r['title'])} · "
                      f"{render.source_name(r['source'])} · {r['updated_at'][:10]}")
+        if not r["project"]:
+            lines[-1] += " · по названию"
         summary = one_line(r["summary"])
         if summary:
             lines.append("  " + (summary if len(summary) <= SUMMARY_CHARS else summary[:SUMMARY_CHARS - 1] + "…"))
@@ -180,7 +205,8 @@ def project(conn: sqlite3.Connection, name: Optional[str] = None) -> str:
     for kind, title in (("decision", "Последние решения:"),
                         ("todo", "Последние задачи (статус выполнения в базе не хранится):")):
         found = [f"- {one_line(text)} [id {r['id']}, {r['updated_at'][:10]}]"
-                 for r in rows for k, text in atoms_of(r["atoms"]) if k == kind][:CARD_ATOMS]
+                 for r in (rows[offset:offset + CARD_RECORDS] if offset else rows) for k, text in atoms_of(r["atoms"]) if k == kind
+                 and not (kind == "todo" and r["source"] == "notion" and (r["project"] or "").startswith(notion_tasks.PREFIX))][:CARD_ATOMS]
         if found:
             parts.append(title + "\n" + "\n".join(found))
     return "\n\n".join(parts)
