@@ -101,6 +101,7 @@ export function Shell({ sync, page, onSync, setupStep, children }: {
           {sync && (
             <button className="sb-sync" type="button" onClick={onSync} aria-label={syncLabel(sync) + (errors ? ` · Ошибок ${errors}` : "") + " · Подробно по источникам"} title={errors ? "Ошибки синхронизации · " + errors : syncLabel(sync)}>
               <span className={`dot${errors ? " err" : ""}`} />
+              {errors > 0 && <strong className="sync-count" aria-hidden="true">{errors}</strong>}
               <span>
                 {syncLabel(sync)}
                 {errors > 0 && <em> · {errors} {plural(errors, ["ошибка", "ошибки", "ошибок"])}</em>}

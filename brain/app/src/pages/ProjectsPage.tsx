@@ -5,7 +5,7 @@ import { FACT_TYPES, FACTS, KIND, PARTS } from "../labels";
 import { go, topicHref } from "../route";
 import { SegmentedControl } from "glisse";
 
-const FILTERS: [string, string][] = [["all", "Все"], ["project", "Проекты"], ["person", "Люди"], ["area", "Области"]];
+const FILTERS: [string, string][] = [["all", "Все"], ["project", "Проекты"], ["person", "Люди"], ["area", "Области"], ["self", "О себе"]];
 const norm = (s: string) => s.toLowerCase().replace(/ё/g, "е");
 
 function Split({ types }: { types: Record<string, number> }) {
@@ -64,7 +64,7 @@ export function ProjectsPage() {
         <p className="crumbs">02 / Проекты</p>
         <h1>Проекты</h1>
         <p className="lede">
-          {words(data.topics.length, ["тема", "темы", "тем"])} с актуальными фактами: проекты, люди и области.
+          {words(data.topics.length, ["тема", "темы", "тем"])} с актуальными фактами, включая раздел «О себе».
           К темам привязано {f.linked} из {words(f.total, ["папки", "папок", "папок"])} — {words(f.linked_records, RECORDS)}.
         </p>
       </header>

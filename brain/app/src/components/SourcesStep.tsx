@@ -1,6 +1,4 @@
-// Шаг 2 «Источники»: карточка на источник — переключатель, что найдено на компьютере, поля и проверка.
-// Первый запуск: переключатели копятся до «Готово», источник с полями сохраняется «Проверить».
-// «Настройки» потом: каждое изменение сохраняется сразу.
+// First-run selection is deferred. Verification writes settings immediately.
 import { useState } from "react";
 import { Switch } from "glisse";
 import { api, type Check, type SetupField, type SetupSource, type SourcePayload } from "../api";
@@ -27,17 +25,29 @@ function SourceCard({ source, on, first, onToggle, onSaved }: {
   const [replace, setReplace] = useState<Record<string, boolean>>({});
   const [check, setCheck] = useState<Check | null>(null);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const dirty = () => { setNotice("Не сохранено"); setCheck(null); };
   const body = hasBody(source);
 
   const send = async (payload: SourcePayload) => {
+    if (busy) return;
     setBusy(true);
     try {
       const result = await api.setupSource(source.source, payload);
       setCheck(result.check);
-      setSecrets({});
-      setReplace({});
+      if (result.check?.ok === false) {
+        setNotice(result.source.enabled ? "Проверка не пройдена" : "Проверка не пройдена · источник выключен");
+        setOpen(body);
+      } else {
+        setNotice(payload.force ? "Сохранено без проверки" : "Сохранено");
+        setSecrets({});
+        setReplace({});
+      }
       onSaved(result.source);
     } catch (e) {
+      onToggle(source.enabled);
+      setNotice("Не сохранено");
+      setOpen(body && payload.enabled);
       setCheck({ ok: false, text: (e as Error).message });
     } finally {
       setBusy(false);
@@ -49,6 +59,7 @@ function SourceCard({ source, on, first, onToggle, onSaved }: {
   };
   const toggle = (next: boolean) => {
     onToggle(next);
+    setNotice(first ? "Применится после «Готово»" : "Не сохранено");
     setOpen(next && body);
     setCheck(null);
     // Источник без полей в «Настройках» включается и проверяется сразу; выключение сохраняется всегда сразу.
@@ -62,8 +73,9 @@ function SourceCard({ source, on, first, onToggle, onSaved }: {
   return (
     <div className={`su-src${on ? " on" : ""}${open ? " open" : ""}`} data-src={source.source}>
       <div className="su-src-head">
-        <Switch aria-label={source.title} checked={on} onCheckedChange={toggle} />
+        <Switch disabled={busy} aria-label={source.title} checked={on} onCheckedChange={toggle} />
         <div><div className="t">{source.title}</div>{status}</div>
+        <span role="status" className="hint">{busy ? "Сохраняю…" : notice}</span>
         <span className="sp" />
         {"secondBrainAccess" in window && <a href={`secondbrain://access/${source.source}`}>Доступ</a>}
         {on && body && !open && (
@@ -85,7 +97,7 @@ function SourceCard({ source, on, first, onToggle, onSaved }: {
                     <SavedSecret text="сохранён в связке ключей" onReplace={() => setReplace({ ...replace, [f.key]: true })} />
                   ) : (
                     <input id={id} className="su-inp mono" type="password" autoComplete="off" value={secrets[f.key] ?? ""}
-                      onChange={(e) => setSecrets({ ...secrets, [f.key]: e.target.value })} />
+                      disabled={busy} onChange={(e) => { dirty(); setSecrets({ ...secrets, [f.key]: e.target.value }); }} />
                   )}
                   {f.help && <small>{f.help}</small>}
                 </div>
@@ -95,14 +107,14 @@ function SourceCard({ source, on, first, onToggle, onSaved }: {
               <div className="su-field" key={f.key}>
                 <label htmlFor={id}>{f.label}{f.required ? "" : " · необязательно"}</label>
                 <input id={id} className={`su-inp${f.kind === "list" ? " mono" : ""}`} value={draft[f.key] ?? ""}
-                  onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} />
+                  disabled={busy} onChange={(e) => { dirty(); setDraft({ ...draft, [f.key]: e.target.value }); }} />
                 {f.help && <small>{f.help}</small>}
               </div>
             );
           })}
           <div className="su-row">
             {(source.fields.length > 0 || !first) && (
-              <button className="btn" type="button" disabled={busy} onClick={() => verify()}>{busy ? "Проверяю…" : "Проверить"}</button>
+              <button className="btn" type="button" disabled={busy} onClick={() => verify()}>{busy ? "Проверяю…" : "Сохранить и проверить"}</button>
             )}
             <button className="btn ghost" type="button" onClick={() => setOpen(false)}>Свернуть</button>
           </div>
@@ -123,7 +135,7 @@ export function SourcesStep({ sources, on, first, onToggle, onSaved }: {
   const count = sources.filter((s) => on[s.source] && ready(s)).length;
   return (
     <SetupStep n={2} id="s-src" title="Источники" mark={count > 0 ? "done" : "need"}
-      lead="Откуда собирать историю. Найденное на этом Mac уже отмечено. Выключить источник можно в любой момент — собранные записи останутся.">
+      lead={first ? "Выбор источников применяется по кнопке «Готово». Проверка сохраняет введенные настройки сразу." : "Выключение сохраняется сразу. Записи остаются в базе. Для источников с полями сохрани и проверь настройки."}>
       <p className="su-count hint">{count ? `${count} ${plural(count, ["источник включён", "источника включено", "источников включено"])}` : "Пока ничего не включено"}</p>
       <div className="su-srcs">
         {sources.map((s) => (

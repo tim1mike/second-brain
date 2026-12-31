@@ -547,3 +547,10 @@ dialog.graph-list { width: min(650px, 90vw); max-height: 82dvh; margin: auto; bo
 .graph-list input { max-width: 100%; padding: 8px; font: inherit; }
 .graph-list li { margin: 8px 0 8px 20px; }
 .graph-list h2 { margin-block: 12px; }
+
+.ptools .gseg { max-width: 100%; overflow-x: auto; }
+.su-src-head > [role="status"]:empty { display: none; }
+@media (max-width: 640px) {
+  .su-src-head { flex-wrap: wrap; }
+  .su-src-head > [role="status"] { order: 2; flex-basis: 100%; }
+}

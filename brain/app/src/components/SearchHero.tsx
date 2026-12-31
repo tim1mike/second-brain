@@ -52,11 +52,12 @@ export function SearchHero({ home, query = "", onOpen }: { home: Home; query?: s
   // Запрос уходит через 150 мс после последнего нажатия; ответ на устаревший запрос отменяется.
   useEffect(() => {
     if (!text) { setFound(null); setFailed(null); return; }
+    setFound(null); setFailed(null); setCur(-1);
     const ctl = new AbortController();
     const timer = setTimeout(() => {
       api.search({ q: text, type, days, source }, ctl.signal)
-        .then((r) => { setFound(r); setFailed(null); setCur(-1); })
-        .catch((e: Error) => { if (e.name !== "AbortError") setFailed(e.message); });
+        .then((r) => { if (ctl.signal.aborted) return; setFound(r); setFailed(null); setCur(-1); })
+        .catch((e: Error) => { if (!ctl.signal.aborted && e.name !== "AbortError") setFailed(e.message); });
     }, DELAY);
     return () => { clearTimeout(timer); ctl.abort(); };
   }, [text, type, days, source]);
@@ -68,7 +69,7 @@ export function SearchHero({ home, query = "", onOpen }: { home: Home; query?: s
         e.preventDefault();
         input.current?.focus();
       }
-      if (e.key === "Escape") { setOpen(false); input.current?.blur(); }
+      if (e.key === "Escape" && box.current?.contains(document.activeElement)) { e.preventDefault(); setOpen(false); setCur(-1); }
     };
     const outside = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener("keydown", key);
@@ -77,12 +78,20 @@ export function SearchHero({ home, query = "", onOpen }: { home: Home; query?: s
   }, []);
 
   const items = found?.items ?? [];
+  const expanded = open && !!text;
+  useEffect(() => {
+    if (expanded && cur >= 0) document.getElementById("hit-" + cur)?.scrollIntoView({ block: "nearest" });
+  }, [cur, expanded]);
   const pick = (id: number) => { setOpen(false); onOpen(id); };
   const onKey = (e: React.KeyboardEvent) => {
-    if (!items.length) return;
+    if (e.nativeEvent.isComposing || !items.length) return;
+    if (!open) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setOpen(true); setCur(e.key === "ArrowDown" ? 0 : items.length - 1); }
+      return;
+    }
     if (e.key === "ArrowDown") { e.preventDefault(); setCur((cur + 1) % items.length); }
-    if (e.key === "ArrowUp") { e.preventDefault(); setCur((cur - 1 + items.length) % items.length); }
-    if (e.key === "Enter") pick(items[Math.max(cur, 0)].id);
+    if (e.key === "ArrowUp") { e.preventDefault(); setCur(cur <= 0 ? items.length - 1 : cur - 1); }
+    if (e.key === "Enter") { e.preventDefault(); pick((items[cur] ?? items[0]).id); }
   };
   const connected = home.sources.filter((s) => s.records > 0);
   const c = home.counts;
@@ -95,8 +104,9 @@ export function SearchHero({ home, query = "", onOpen }: { home: Home; query?: s
       </p>
       <div className="finder" id="finder" role="search" ref={box}>
         <Icon name="search" />
-        <input id="q" ref={input} type="search" autoComplete="off" placeholder="Поиск по записям, темам и решениям" aria-label="Поиск по базе"
-          value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={onKey} />
+        <input id="q" role="combobox" aria-autocomplete="list" aria-expanded={expanded}
+          aria-controls={expanded ? "res" : undefined} aria-activedescendant={expanded && items[cur] ? "hit-" + cur : undefined} ref={input} type="search" autoComplete="off" placeholder="Поиск по записям, темам и решениям" aria-label="Поиск по базе"
+          value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onKeyDown={onKey} />
         <kbd>/</kbd>
         {open && text && (
           <div className="panel" id="panel">
@@ -105,6 +115,7 @@ export function SearchHero({ home, query = "", onOpen }: { home: Home; query?: s
               <div>{DAYS.map(([v, name]) => <button key={v} type="button" data-f="days" data-v={v} aria-pressed={days === v} onClick={() => setDays(v)}>{name}</button>)}</div>
               <div>
                 <button type="button" data-f="source" data-v="" aria-pressed={source === ""} onClick={() => setSource("")}>Все источники</button>
+                {c.archive > 0 && <button type="button" data-f="source" data-v="legacy" aria-pressed={source === "legacy"} onClick={() => setSource("legacy")}>Локальный архив</button>}
                 {connected.map((s) => (
                   <button key={s.source} type="button" data-f="source" data-v={s.source} aria-pressed={source === s.source} onClick={() => setSource(s.source)}>
                     <i style={{ background: sourceColor(home.sources, s.source) }} />{s.title}
@@ -112,12 +123,12 @@ export function SearchHero({ home, query = "", onOpen }: { home: Home; query?: s
                 ))}
               </div>
             </div>
-            <ul className="res" id="res">
-              {failed && <li className="none">{failed}</li>}
-              {!failed && found && items.length === 0 && <li className="none">Ничего не нашлось. Попробуй убрать фильтры или изменить запрос.</li>}
+            <ul className="res" id="res" role="listbox" aria-label="Результаты поиска" aria-busy={!failed && !found}>
+              {failed && <li role="presentation" className="none">{failed}</li>}
+              {!failed && found && items.length === 0 && <li role="presentation" className="none">Ничего не нашлось. Попробуй убрать фильтры или изменить запрос.</li>}
               {!failed && items.map((r, i) => (
-                <li key={r.id}>
-                  <button type="button" data-id={r.id} className={i === cur ? "cur" : ""} onClick={() => pick(r.id)}>
+                <li key={r.id} role="presentation">
+                  <button type="button" role="option" id={"hit-" + i} tabIndex={-1} aria-selected={cur === i} data-id={r.id} className={i === cur ? "cur" : ""} onClick={() => pick(r.id)}>
                     <b><i style={{ background: sourceColor(home.sources, r.source) }} /><span>{highlight(r.title, text)}</span></b>
                     {r.atom && <p><span className="ty">{TYPE_WORD[r.atom.type] ?? r.atom.type}</span>{highlight(r.atom.text, text)}</p>}
                     <small>{r.source_title}{r.project && ` · ${r.project}`} · {dm(r.updated_at)}</small>
@@ -126,7 +137,8 @@ export function SearchHero({ home, query = "", onOpen }: { home: Home; query?: s
               ))}
             </ul>
             <div className="pfoot">
-              <span id="pcount">
+              <span id="pcount" role="status" aria-atomic="true">
+                {failed ? "Ошибка поиска" : !found ? "Ищу…" : !items.length ? "Нет результатов" : ""}
                 {found && found.total > items.length ? `показано ${items.length} из ${n(found.total)}${found.capped ? "+" : ""}` : found && found.total ? words(found.total, RECORDS) : ""}
               </span>
               <span>↑↓ выбрать · Enter открыть · Esc закрыть</span>

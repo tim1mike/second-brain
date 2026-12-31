@@ -13,6 +13,21 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
     var server: Process?
     var port: Int?
     lazy var briefing = Briefing()
+    @objc func showBuildInfo() {
+        let bundle = Bundle.main
+        let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        let info = "Second Brain \(version) · Build \(build)"
+        let alert = NSAlert()
+        alert.messageText = info
+        alert.informativeText = bundle.bundlePath
+        alert.addButton(withTitle: "Закрыть")
+        alert.addButton(withTitle: "Скопировать версию")
+        if alert.runModal() == .alertSecondButtonReturn {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(info, forType: .string)
+        }
+    }
     @objc func openPreferences() {
         showWindow()
         if web.url?.fragment != "setup" {
@@ -74,7 +89,9 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         let tips = NSMenuItem(title:"Подсказки…",action:#selector(showBriefing),keyEquivalent:"")
         tips.target = self
         menu.items.first?.submenu?.insertItem(tips,at:0)
-        menu.items.first?.submenu?.insertItem(NSMenuItem(title:"О Second Brain",action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)),keyEquivalent:""),at:0)
+        let about = NSMenuItem(title:"О Second Brain",action:#selector(showBuildInfo),keyEquivalent:"")
+        about.target = self
+        menu.items.first?.submenu?.insertItem(about,at:0)
         settings.target = self
         menu.items.first?.submenu?.insertItem(settings,at:0)
         menu.items.first?.submenu?.insertItem(accessMenu(), at: 1)

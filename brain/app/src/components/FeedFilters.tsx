@@ -11,9 +11,9 @@ const STATUSES: [string, string][] = [["", "Любой статус"], ["wait", 
 const DELAY = 250;
 
 // Фильтры ленты. Слово уходит через 250 мс после последнего нажатия и не копит историю браузера.
-export function FeedFilters({ filters, types, topics, sources, onChange }: {
+export function FeedFilters({ archive, filters, types, topics, sources, onChange }: {
   filters: BaseFilters; types: Record<string, number> | null; topics: { name: string; depth: number }[];
-  sources: SourceRow[]; onChange: (next: Partial<BaseFilters>, replace?: boolean) => void;
+  archive: number; sources: SourceRow[]; onChange: (next: Partial<BaseFilters>, replace?: boolean) => void;
 }) {
   const [q, setQ] = useState(filters.q);
   const sent = useRef(filters.q);
@@ -47,6 +47,8 @@ export function FeedFilters({ filters, types, topics, sources, onChange }: {
       </div>
       <div className="chips" role="group" aria-label="Источник и статус">
         <button type="button" aria-pressed={!filters.source} onClick={() => onChange({ source: "" })}>Все источники</button>
+        {(archive > 0 || filters.source === "legacy") && <button type="button" data-src="legacy"
+          aria-pressed={filters.source === "legacy"} onClick={() => onChange({ source: "legacy" })}>Локальный архив · {n(archive)}</button>}
         {sources.filter((s) => s.records > 0).map((s) => (
           <button key={s.source} type="button" data-src={s.source} aria-pressed={filters.source === s.source} onClick={() => onChange({ source: s.source })}>
             <i style={{ background: sourceColor(keys, s.source) }} />{s.title}

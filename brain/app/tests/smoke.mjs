@@ -25,7 +25,7 @@ async function start(mode) {
 const main = await start([]);
 const firstRun = await start(["setup"]);
 const { url } = main;
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || "chrome", headless: true });
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL === "bundled" ? undefined : process.env.BROWSER_CHANNEL || "chrome", headless: true });
 const failures = [];
 
 try {
@@ -40,19 +40,18 @@ try {
   });
 
   await page.goto(url);
-  await page.locator("#stats").waitFor({ timeout: 5000 });
+  await page.locator("#attention").waitFor({ timeout: 5000 });
   assert.equal(new URL(page.url()).search, "", "токен убран из адреса после входа");
-  assert.match(await page.locator("#stats").innerText(), /1\s+задача просрочена/);
-  assert.match(await page.locator("#att-list").innerText(), /Выложить пост/);
-
   const attention = page.locator("#attention");
-  assert.equal(await attention.getByRole("radio").count(), 3);
-  await attention.getByRole("radio", { name: /В работе/ }).click();
+  const tabs = attention.getByRole("group", { name: "Что показать" });
+  assert.equal(await tabs.getByRole("button").count(), 5);
+  await tabs.getByRole("button", { name: /Проверить\s+1/ }).click();
   const work = page.locator("#att-list");
-  await work.locator(".item", { hasText: "Проверить шрифт" }).getByText("к проверке", { exact: true }).waitFor();
-  await work.locator(".item", { hasText: "Обновить старый макет" }).getByText("без движения", { exact: true }).waitFor();
-  assert.match(await page.locator("#stats").innerText(), /2\s+в работе/);
-  await attention.getByRole("radio", { name: /Просрочено/ }).click();
+  assert.match(await work.innerText(), /Проверить шрифт/);
+  await tabs.getByRole("button", { name: /Без движения\s+1/ }).click();
+  assert.match(await work.innerText(), /Обновить старый макет/);
+  await tabs.getByRole("button", { name: /Просрочено\s+1/ }).click();
+  assert.match(await work.innerText(), /Выложить пост/);
 
   // Поиск: запись находится по названию, фильтр «Задачи» показывает задачу из карточки.
   await page.locator("#q").fill("субтитры");
@@ -63,6 +62,9 @@ try {
   assert.match(await page.locator("#res").innerText(), /Проверить шрифт на телефоне/);
 
   // Карточка записи открывается по Enter и закрывается по Esc.
+  await page.locator("#q").press("ArrowDown");
+  assert.equal(await page.locator("#q").getAttribute("aria-activedescendant"), "hit-0");
+  assert.equal(await page.locator("#hit-0").getAttribute("aria-selected"), "true");
   await page.locator("#q").press("Enter");
   await page.locator(".rp h2", { hasText: "Субтитры для рилса" }).waitFor();
   assert.match(page.url(), /#\?record=\d+$/);

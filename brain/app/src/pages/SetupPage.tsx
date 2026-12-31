@@ -18,6 +18,7 @@ export function SetupPage({ notify, onStep, onDone }: {
   const [state, setState] = useState<SetupState | null>(null);
   const [error, setError] = useState("");
   const [on, setOn] = useState<Record<string, boolean>>({});
+  const [savingAuto, setSavingAuto] = useState(false);
   const [auto, setAuto] = useState(true);
   const [autoCheck, setAutoCheck] = useState<Check | null>(null);
   const [tab, setTab] = useState<McpTab>("claude_code");
@@ -72,12 +73,16 @@ export function SetupPage({ notify, onStep, onDone }: {
     setAutoCheck(null);
     if (first) return; // на первом запуске — по «Готово»
     try {
+      setSavingAuto(true);
       const result = await api.setupAutostart(next);
       setState((cur) => cur && { ...cur, autostart: { on: result.on, status: result.status } });
       setAuto(result.on);
+      setAutoCheck({ ok: true, text: "Сохранено" });
     } catch (e) {
       setAuto(!next);
-      setAutoCheck({ ok: false, text: (e as Error).message });
+      setAutoCheck({ ok: false, text: "Не сохранено. " + (e as Error).message });
+    } finally {
+      setSavingAuto(false);
     }
   };
   const saveKnowledge = (enabled: boolean, name: string) => {
@@ -147,11 +152,11 @@ export function SetupPage({ notify, onStep, onDone }: {
 
         <SetupStep n={4} id="s-auto" title="Автозапуск" mark={marks[3]}>
           <label className="su-row su-switch">
-            <Switch aria-label="Автозапуск" checked={auto} onCheckedChange={(next) => { void toggleAuto(next); }} />
+            <Switch disabled={savingAuto} aria-label="Автозапуск" checked={auto} onCheckedChange={(next) => { void toggleAuto(next); }} />
             <span>Синхронизировать каждые 15 минут в фоне</span>
           </label>
-          <p className="hint su-note" id="autostate">
-            {first ? "Включится, когда нажмёшь «Готово». Работает, пока Mac не спит; панель открывать не нужно." : state.autostart.status}
+          <p className="hint su-note" id="autostate" role="status">
+            {first ? "Выбор применится после «Готово»." : savingAuto ? "Сохраняю…" : state.autostart.status}
           </p>
           <CheckResult check={autoCheck} />
         </SetupStep>

@@ -168,7 +168,7 @@ struct BriefSettings: View {
                         if $0 { model.options.days.insert(day) } else { model.options.days.remove(day) }
                     })).toggleStyle(.button)
                 }
-            }.disabled(model.options.mode == "off")
+            }.disabled(model.options.mode == "off").opacity(model.options.mode == "off" ? 0.55 : 1)
             Divider()
             Text("Что учитывать").font(.headline)
             ForEach(["tasks","calendar","sync","streams"],id:\.self) { key in
@@ -177,7 +177,7 @@ struct BriefSettings: View {
                 })).disabled(key == "streams" && model.options.mode == "important")
             }
             Toggle("Скрывать содержание в уведомлении",isOn:$model.options.privateText)
-            Text("Доставка на Mac, пока открыто приложение. После сна проверка доступна еще час с выбранного времени.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            Text(model.options.mode == "off" ? "Расписание отключено. Выбранные дни и время не используются." : "Доставка при открытом приложении в течение часа с выбранного времени.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             ScrollView {
                 Text(model.preview.isEmpty ? "Предпросмотр покажет сводку без отправки уведомления." : model.preview)
                     .frame(maxWidth:.infinity,alignment:.leading).textSelection(.enabled)

@@ -155,13 +155,13 @@ export function BasePage({ filters, notify, openRecord, sync: background }: {
         <p className="crumbs">03 / База</p>
         <h1>База</h1>
         <p className="lede">
-          {sources ? `${words(sources.records, RECORDS)} · Источники с записями ${connected}${sources.archive ? ` · Локальный архив ${n(sources.archive)}` : ""}. ` : ""}
+          {sources ? `${words(sources.records, RECORDS)} · Источники с записями ${connected}${sources.archive ? ` · Из них в локальном архиве: ${n(sources.archive)}` : ""}. ` : ""}
           У каждой записи — знания, которые модель из неё вынесла: решения, задачи, исправления, команды.
         </p>
       </header>
       {error && <p className="banner" role="alert">{error}</p>}
       {sources && <SourcesCard data={sources} run={run} starting={starting} onSync={() => void sync()} />}
-      <FeedFilters filters={filters} types={types} topics={topics} sources={sources?.items ?? []} onChange={apply} />
+      <FeedFilters archive={sources?.archive ?? 0} filters={filters} types={types} topics={topics} sources={sources?.items ?? []} onChange={apply} />
       {feed ? (
         <div id="feed">
           <div className="bcount">
