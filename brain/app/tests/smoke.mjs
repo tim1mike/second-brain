@@ -73,7 +73,7 @@ try {
   await page.locator("#att-list [data-done]").first().click();
   await page.locator(".toast", { hasText: "Задача закрыта" }).waitFor();
   assert.doesNotMatch(await page.locator("#att-list").innerText(), /Выложить пост/);
-  await page.locator(".toast button").click();
+  await page.locator(".toast button:first-of-type").click();
   await page.locator("#att-list", { hasText: "Выложить пост" }).waitFor();
 
   // «Проекты»: тема, «Готово» и «Вернуть», переименование и «Вернуть», отвязка папки и «Вернуть», запись и «Назад».
@@ -85,7 +85,7 @@ try {
   await page.locator("#t-task [data-done]").first().click();
   await page.locator(".toast", { hasText: "Задача закрыта" }).waitFor();
   assert.doesNotMatch(await page.locator("#t-task").innerText(), /Выложить пост/);
-  await page.locator(".toast button").click();
+  await page.locator(".toast button:first-of-type").click();
   await page.locator("#t-task", { hasText: "Выложить пост" }).waitFor();
 
   await page.locator(".thead .menu > button").click();
@@ -93,13 +93,13 @@ try {
   await page.locator("#dname").fill("Клуб 2");
   await page.locator("#dname").press("Enter");
   await page.locator("h1", { hasText: "Клуб 2" }).waitFor();
-  await page.locator(".toast", { hasText: "переименована" }).locator("button").click();
+  await page.locator(".toast", { hasText: "переименована" }).locator("button:first-of-type").click();
   await club().waitFor();
 
   await page.locator('[data-unlink="club-landing"]').click();
   await page.locator(".toast", { hasText: "отвязана" }).waitFor();
   assert.equal(await page.locator(".folder").count(), 0);
-  await page.locator(".toast button").click();
+  await page.locator(".toast button:first-of-type").click();
   await page.locator(".folder", { hasText: "club-landing" }).waitFor();
 
   await page.locator(".rec").first().click();
@@ -160,7 +160,7 @@ try {
   assert.match(page.url(), /mode=all/);
   assert.match(page.url(), /off=gmail/);
 
-  // Без WebGL граф не рисуется: вместо него — объяснение.
+  // Without WebGL, reach evidence through the directory.
   const nogl = await ctx.newPage();
   await nogl.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext;
@@ -169,7 +169,9 @@ try {
     };
   });
   await nogl.goto(new URL(url).origin + "/#graph");
-  await nogl.locator(".gmsg h2", { hasText: "3D недоступен в этом браузере" }).waitFor();
+  await nogl.locator(".graph-list summary", { hasText: "Клуб" }).first().click();
+  await nogl.locator(".graph-list details[open] button.more").first().click();
+  await nogl.locator(".rp").waitFor();
   await nogl.close();
 
   // Телефон: без горизонтальной прокрутки — на «Графе» и в «Базе».

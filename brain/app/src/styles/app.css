@@ -536,3 +536,14 @@ body.graph-on { overflow: hidden; }
 #attention .card-head { flex-wrap: wrap; }
 #attention .chips { display:flex; flex-wrap:wrap; gap:6px; }
 #attention .chips button { min-height:28px; }
+
+.toast { flex-wrap: wrap; max-height: 35dvh; overflow: auto; }
+.toast button, .fact .meta button { min-height: 28px; }
+.graph-list { overflow: auto; padding: 20px; color: var(--ink); background: var(--bg); }
+dialog.graph-list { width: min(650px, 90vw); max-height: 82dvh; margin: auto; border: 0; border-radius: var(--r-m); }
+.graph-list::backdrop { background: #0007; }
+.graph-list summary, .graph-list a, .graph-list button { cursor: pointer; padding-block: 6px; overflow-wrap: anywhere; }
+.graph-list a { display: inline-block; margin-right: 12px; text-decoration: underline; }
+.graph-list input { max-width: 100%; padding: 8px; font: inherit; }
+.graph-list li { margin: 8px 0 8px 20px; }
+.graph-list h2 { margin-block: 12px; }

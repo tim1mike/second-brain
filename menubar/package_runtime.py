@@ -1,20 +1,29 @@
-"""Bundle executable code only. Never copy local config, databases or caches."""
+"""Package only reviewed runtime paths. Never recurse into user directories."""
 from pathlib import Path
-import sys, shutil
-root = Path(__file__).resolve().parents[1]
-dest = Path(sys.argv[1]) / "Contents/Resources"
+import re
+import shutil
+import sys
 
-for base in ("brain", "brain/connectors"):
-    (dest/base).mkdir(exist_ok=True, parents=True)
-    for source in (root/base).glob("*.py"):
-        shutil.copy2(source, dest/base)
-for name in ("apple.js",):
-    src = root/"brain/connectors"/name
-    if src.exists():
-        shutil.copy2(src, dest/"brain/connectors")
-for folder in ("brain/app/dist", "brain/web"):
-    shutil.copytree(root/folder, dest/folder, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".DS_Store"))
-shutil.copy2(root/"brain/revision.txt", dest/"brain")
-(dest/"bin").mkdir(exist_ok=True)
-shutil.copy2(root/"bin/brain", dest/"bin")
-(dest/".second-brain-runtime").touch()
+ROOT = Path(__file__).resolve().parents[1]
+SENSITIVE = re.compile(
+    rb"/Users/[A-Za-z0-9_.-]+/|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}"
+    rb"|sk-[A-Za-z0-9_-]{32,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|SQLite format 3\x00"
+)
+
+
+def package(root, app):
+    dest = app / "Contents/Resources"
+    for line in (root / "menubar/runtime-files.txt").read_text().splitlines():
+        rel = Path(line)
+        source = root / rel
+        if (rel.is_absolute() or ".." in rel.parts or source.resolve() != source
+                or not source.is_file() or SENSITIVE.search(source.read_bytes())):
+            raise ValueError(f"Unsafe or missing runtime file: {rel}")
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    (dest / ".second-brain-runtime").touch()
+
+
+if __name__ == "__main__":
+    package(ROOT, Path(sys.argv[1]))

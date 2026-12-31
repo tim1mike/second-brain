@@ -14,9 +14,13 @@ struct BriefOptions: Codable, Equatable {
         return cal
     }
     func slot(_ date: Date) -> String? {
-        let c = Self.calendar.dateComponents([.year,.month,.day,.weekday,.hour,.minute], from: date)
-        let elapsed = c.hour! * 60 + c.minute! - minute
-        guard mode != "off", !topics.isEmpty, days.contains(c.weekday!), (0..<60).contains(elapsed) else { return nil }
+        guard (0..<1440).contains(minute) else { return nil }
+        let cal = Self.calendar
+        let today = cal.startOfDay(for: date).addingTimeInterval(Double(minute * 60))
+        let scheduled = date < today ? cal.date(byAdding: .day, value: -1, to: today)! : today
+        let c = cal.dateComponents([.year,.month,.day,.weekday], from: scheduled)
+        let elapsed = date.timeIntervalSince(scheduled)
+        guard mode != "off", !topics.isEmpty, days.contains(c.weekday!), (0..<3600).contains(elapsed) else { return nil }
         return "\(c.year!)-\(c.month!)-\(c.day!)"
     }
 }

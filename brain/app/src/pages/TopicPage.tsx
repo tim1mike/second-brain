@@ -146,7 +146,7 @@ export function TopicPage({ name, sources, notify, openRecord }: {
       </div>
 
       <div className="section rise">
-        <div className="sec-head"><h2>Что верно сейчас</h2></div>
+        <div className="sec-head"><h2>Текущие выводы по записям</h2></div>
         {active === 0 ? <p className="empty">Актуальных фактов нет.</p> : (
           <div className="cols-1-1">
             <div className="stack">{BLOCKS.filter((b) => LEFT.includes(b.type)).map(block)}</div>

@@ -21,9 +21,12 @@ export function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(location.hash));
   const [sync, setSync] = useState<Sync | null>(null);
   const [how, setHow] = useState<HowState>({ open: false, step: null });
-  const [toast, setToast] = useState<ToastState | null>(null);
+  const [notices, setNotices] = useState<ToastState[]>([]);
+  const toast = notices[0];
+  const setToast = useCallback((next: ToastState) =>
+    setNotices(prev => [next, ...prev.filter(item => item.action)]), []);
   const [setupStep, setSetupStep] = useState(0);
-  const closeToast = useCallback(() => setToast(null), []);
+  const closeToast = useCallback(() => setNotices(prev => prev.slice(1)), []);
 
   useEffect(() => {
     const onHash = () => { setRoute(parseHash(location.hash)); };

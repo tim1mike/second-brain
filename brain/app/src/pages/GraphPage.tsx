@@ -6,7 +6,7 @@ import type { ToastState } from "../components/Toast";
 import { dm, message, n, RECORDS, sourceVar, words } from "../format";
 import { find, isHub, model, passer, unplace, visible, type GNode, type Mode, type Model, type View } from "../graph/data";
 import { createScene, webglOk, type Labels, type Scene } from "../graph/scene";
-import { toHash, type GraphState } from "../route";
+import { topicHref, toHash, type GraphState } from "../route";
 import { SegmentedControl } from "glisse";
 
 const STORE = "brain.graph.v2";
@@ -33,6 +33,8 @@ function load(): Saved {
 export default function GraphPage({ graph, sources, notify, openRecord }: {
   graph: GraphState; sources: string[]; notify: (t: ToastState) => void; openRecord: (id: number) => void;
 }) {
+  const [listOpen, setListOpen] = useState(false);
+  const list = useRef<HTMLDialogElement>(null);
   const gl = useMemo(webglOk, []);
   const [data, setData] = useState<Model | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -175,7 +177,7 @@ export default function GraphPage({ graph, sources, notify, openRecord }: {
   }, [data, view, graph.node, graph.mode, marked, pass, nav, notify]);
 
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && graph.node && !document.querySelector(".rp")) nav({ node: "" }, true); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && graph.node && !document.querySelector(".rp, dialog[open]")) nav({ node: "" }, true); };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [graph.node, nav]);
@@ -207,14 +209,17 @@ export default function GraphPage({ graph, sources, notify, openRecord }: {
     scene.current.setData(visible(data, graph.mode, expanded, pass), { mode: graph.mode, saved: {}, fit: true });
   };
 
+  const directory = data && <GraphList data={data} pass={pass} openRecord={id => {
+    list.current?.close();
+    openRecord(id);
+  }} />;
   if (!gl || lost) {
     return (
-      <section className="gstage">
-        <div className="gmsg">
-          <h2>3D недоступен в этом браузере</h2>
-          <p>Граф рисуется через WebGL: включи аппаратное ускорение или открой панель в Chrome или Safari.</p>
-          {lost && <button className="btn" type="button" onClick={() => setLost(false)}>Перезагрузить граф</button>}
-        </div>
+      <section className="gstage graph-list">
+        <h2>Связи списком</h2>
+        <p>3D недоступен. Темы и записи можно открыть здесь.</p>
+        {lost && <button type="button" onClick={() => setLost(false)}>Перезагрузить граф</button>}
+        {error ? <p role="alert">{error}</p> : directory || <p role="status">Загрузка…</p>}
       </section>
     );
   }
@@ -232,7 +237,12 @@ export default function GraphPage({ graph, sources, notify, openRecord }: {
       <div className="gcanvas" ref={host} role="img" aria-label="Граф тем и записей"
         onPointerMove={(e) => { const t = tip.current; if (t && !t.hidden) { t.style.left = `${Math.min(innerWidth - t.offsetWidth - 8, e.clientX + 14)}px`; t.style.top = `${e.clientY + 16}px`; } }}
         onPointerLeave={() => { if (tip.current) tip.current.hidden = true; }} />
+      <dialog className="graph-list" ref={list} aria-label="Связи списком">
+        <button type="button" className="btn" onClick={() => list.current?.close()}>Закрыть</button>
+        {listOpen && directory}
+      </dialog>
       <div className="gbar">
+        <button className="btn sm" type="button" disabled={!data} onClick={() => { setListOpen(true); list.current?.showModal(); }}>Список</button>
         <div className="gsearch">
           <Icon name="search" />
           <input id="gq" type="search" placeholder="Найти тему или запись" autoComplete="off" aria-label="Поиск по графу" value={q}
@@ -334,4 +344,58 @@ export default function GraphPage({ graph, sources, notify, openRecord }: {
       <div className="gtip glass" ref={tip} hidden />
     </section>
   );
+}
+
+export function GraphList({ data, pass, openRecord }: {
+  data: Model; pass: ReturnType<typeof passer>; openRecord: (id: number) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(30);
+  const results = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return data.hubs.flatMap(h => {
+      const records = h.kids.filter(pass);
+      if (!records.length) return [];
+      const matches = h.label.toLowerCase().includes(term)
+        ? records : records.filter(r => r.label.toLowerCase().includes(term));
+      return matches.length ? [{ h, matches }] : [];
+    });
+  }, [data, pass, query]);
+  return <>
+    <h2>Темы и связанные записи</h2>
+    <input type="search" aria-label="Поиск по темам и записям" placeholder="Тема или запись"
+      value={query} onChange={e => { setQuery(e.target.value); setLimit(30); }} />
+    <p role="status">Найдено групп: {results.length}</p>
+    {results.slice(0, limit).map(({ h, matches }) =>
+      <details key={h.id}>
+        <summary>{h.label} · {matches.length}</summary>
+        {h.kind === "topic" && <a href={topicHref(h.label)}>Открыть тему</a>}
+        <RecordLinks pass={pass} records={matches} data={data} openRecord={openRecord} />
+      </details>)}
+    {results.length > limit && <button className="btn" onClick={() => setLimit(limit + 30)}>Еще темы</button>}
+  </>;
+}
+
+function RecordLinks({ records, data, openRecord, pass }: {
+  pass: ReturnType<typeof passer>;
+  records: Model["recs"]; data: Model; openRecord: (id: number) => void;
+}) {
+  const [limit, setLimit] = useState(10);
+  return <>
+    <ul>{records.slice(0, limit).map(r => <li key={r.id}>
+      <button className="more" type="button" onClick={() => openRecord(r.rid)}>
+        {r.label || "Запись №" + r.rid} · {r.date}
+      </button>
+      {r.hubs.length > 1 && <div>Общая запись для тем: {r.hubs.map(id => data.byId.get(id))
+        .map(h => h?.kind === "topic" && <a key={h.id} href={topicHref(h.label)}>{h.label}</a>)}</div>}
+      {(data.near.get(r.id) ?? []).map(([id]) => data.byId.get(id))
+        .filter(item => item?.kind === "record" && pass(item))
+        .map(item => item?.kind === "record" && <div key={item.id}>
+          <button className="more" type="button" onClick={() => openRecord(item.rid)}>
+            Похожа по ключевым словам: {item.label || "Запись №" + item.rid}
+          </button>
+        </div>)}
+    </li>)}</ul>
+    {records.length > limit && <button className="btn" onClick={() => setLimit(limit + 10)}>Еще записи</button>}
+  </>;
 }

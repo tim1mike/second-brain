@@ -26,9 +26,11 @@ export function FactRow({ fact, done, actions }: { fact: TopicFact; done: boolea
           <Due fact={fact} />
           {fact.stale && <span className="pill">давно без движения</span>}
           <span>№{fact.id} · {dm(fact.valid_from)}</span>
-          {fact.records.length > 0 && (
-            <button className="more inline" type="button" onClick={() => actions.openRecord(fact.records[0])}>запись</button>
-          )}
+          {fact.records.length ? [...new Set(fact.records)].map(id => (
+            <button key={id} className="more inline" type="button" onClick={() => actions.openRecord(id)}>
+              Запись №{id}
+            </button>
+          )) : <span>Нет связанных записей</span>}
         </div>
       </div>
       {done ? (
