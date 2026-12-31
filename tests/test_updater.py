@@ -2,6 +2,7 @@
 import hashlib
 import os
 from pathlib import Path
+import plistlib
 import sys
 import tempfile
 import unittest
@@ -87,3 +88,54 @@ class Updates(unittest.TestCase):
             candidate = Path(folder)/u.APP.name
             from brain import __version__, __build__
             self.assertEqual(u.verify(candidate), (u.version(__version__), __build__))
+
+    @unittest.skipUnless(os.environ.get("TEST_BUNDLE_ZIP") and sys.platform == "darwin",
+                         "built macOS archive required")
+    def test_update_in_isolated_home(self):
+        archive = Path(os.environ["TEST_BUNDLE_ZIP"]).resolve()
+        payload = archive.read_bytes()
+        digest = hashlib.sha256(payload).hexdigest()
+        from brain import __version__, __build__
+        expected = (u.version(__version__), __build__)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            app = root/"Applications"/"Second Brain.app"
+            app.parent.mkdir()
+            support = root/"Support"
+            (support/"data").mkdir(parents=True)
+            database = support/"data/brain.db"
+            database.write_bytes(b"unchanged")
+            u.sp.run(["/usr/bin/ditto", "-x", "-k", archive, app.parent], check=True)
+            info = app/"Contents/Info.plist"
+            values = plistlib.loads(info.read_bytes())
+            values.update(CFBundleShortVersionString="0.1.0", CFBundleVersion="1")
+            info.write_bytes(plistlib.dumps(values))
+            u.sp.run(["/usr/bin/codesign", "--force", "--sign", "-", app], check=True)
+            old = u.verify(app)
+            asset = (__version__, 42, digest, len(payload))
+
+            def download(path, out):
+                self.assertEqual(path, "/releases/assets/42")
+                out.write(payload)
+
+            with patch.object(u, "APP", app), patch.object(u, "SUPPORT", support), \
+                    patch.object(u, "github", side_effect=download), \
+                    patch.object(u, "wait_for_exit") as wait, \
+                    patch.object(u, "launch_and_check") as launch:
+                with database.with_name("brain.db.sync.lock").open("a") as lock:
+                    u.fcntl.flock(lock, u.fcntl.LOCK_EX)
+                    with self.assertRaisesRegex(u.Failure, "busy"):
+                        u.perform(asset, old, 12345)
+                self.assertEqual(u.verify(app), old)
+                wait.assert_not_called()
+                launch.assert_not_called()
+                u.perform(asset, old, 12345)
+                wait.assert_called_once_with(12345)
+                launch.assert_called_once_with(app)
+                self.assertEqual(u.verify(app), expected)
+                backups = list((support/"recovery").glob("app-*.zip"))
+                self.assertEqual(len(backups), 1)
+                with zipfile.ZipFile(backups[0]) as backup:
+                    original = plistlib.loads(backup.read("Second Brain.app/Contents/Info.plist"))
+                    self.assertEqual(original["CFBundleVersion"], "1")
+                self.assertEqual(database.read_bytes(), b"unchanged")
