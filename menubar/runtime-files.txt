@@ -73,6 +73,7 @@ brain/timeutil.py
 brain/topic_views.py
 brain/topics.py
 brain/twitch_reports.py
+brain/updater.py
 brain/views.py
 brain/web/app.js
 brain/web/charts.js

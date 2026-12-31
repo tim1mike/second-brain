@@ -1,0 +1,21 @@
+name: macOS updater checks
+on:
+  push:
+    branches: [feature/github-updates]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build without installing
+        run: ./menubar/build.sh --build-only
+      - name: Check package integrity and rollback on disposable bundles
+        env:
+          TEST_BUNDLE_ZIP: menubar/build/Second-Brain.zip
+        run: /usr/bin/python3 -B -m unittest tests.test_updater tests.test_runtime_privacy tests.test_release_language

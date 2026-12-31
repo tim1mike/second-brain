@@ -13,6 +13,141 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
     var server: Process?
     var port: Int?
     lazy var briefing = Briefing()
+    private var updater: Process?
+    private let updates = NSMenuItem()
+    private let daily = NSMenuItem()
+    private var support: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Second Brain")
+    }
+
+    private func configureUpdates(_ menu: NSMenu) {
+        updates.title = "Проверить обновления…"
+        updates.target = self
+        updates.action = #selector(checkUpdates)
+        daily.title = "Проверять при запуске раз в день"
+        daily.target = self
+        daily.action = #selector(toggleUpdateChecks)
+        daily.state = UserDefaults.standard.bool(forKey: "updates.daily") ? .on : .off
+        menu.insertItem(updates, at: 1)
+        menu.insertItem(daily, at: 2)
+        let failed = support.appendingPathComponent("update-failed")
+        if FileManager.default.fileExists(atPath: failed.path) {
+            try? FileManager.default.removeItem(at: failed)
+            DispatchQueue.main.async {
+                self.updateNotice("Обновление не завершено", "Проверь версию в меню «О Second Brain». Резервная копия сохранена в Application Support/Second Brain/recovery.")
+            }
+        } else if daily.state == .on && !CommandLine.arguments.contains("--update-ticket") &&
+                    Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "updates.checked") >= 86400 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { self.runUpdate(["check"], quiet: true) }
+        }
+    }
+
+    @objc private func toggleUpdateChecks() {
+        daily.state = daily.state == .on ? .off : .on
+        UserDefaults.standard.set(daily.state == .on, forKey: "updates.daily")
+    }
+
+    private func updateNotice(_ title: String, _ detail: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.addButton(withTitle: "Закрыть")
+        alert.runModal()
+    }
+
+    @objc private func checkUpdates() { runUpdate(["check"], quiet: false) }
+
+    private func runUpdate(_ args: [String], quiet: Bool) {
+        guard updater == nil, !quiet || daily.state == .on else { return }
+        let process = Process()
+        let pipe = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        process.arguments = ["-IB", Bundle.main.resourceURL!.appendingPathComponent("brain/updater.py").path] + args
+        process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        updater = process
+        updates.title = args[0] == "install" ? "Загрузка и проверка обновления…" : "Проверка GitHub…"
+        updates.action = nil
+        do { try process.run() } catch {
+            updateResponse("error launch", quiet: quiet)
+            return
+        }
+        DispatchQueue.global(qos: .utility).async {
+            let bytes = pipe.fileHandleForReading.availableData
+            let answer = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            DispatchQueue.main.async { self.updateResponse(answer, quiet: quiet) }
+        }
+    }
+
+    private func updateResponse(_ answer: String, quiet: Bool) {
+        updater = nil
+        updates.title = "Проверить обновления…"
+        updates.action = #selector(checkUpdates)
+        if answer == "ready" {
+            NSApp.terminate(nil)
+            return
+        }
+        let fields = answer.components(separatedBy: " ")
+        let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        if answer == "current" || fields.first == "available" {
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "updates.checked")
+        }
+        if answer == "current" {
+            if !quiet { updateNotice("Новых релизов нет", "Установлена версия \(current). Источник обновлений: GitHub Releases.") }
+        } else if fields.count == 3 && fields[0] == "available" {
+            let prompt = NSAlert()
+            prompt.messageText = "Доступна версия \(fields[1])"
+            prompt.informativeText = "Установлена \(current). Сохрани изменения перед перезапуском. Приложение загрузит релиз из GitHub, проверит его и создаст резервную копию программы."
+            prompt.addButton(withTitle: "Установить и перезапустить")
+            prompt.addButton(withTitle: "Позже").keyEquivalent = "\u{1b}"
+            if prompt.runModal() == .alertFirstButtonReturn {
+                runUpdate(["install", fields[1], fields[2]], quiet: false)
+            }
+        } else if !quiet {
+            let detail: String
+            switch answer {
+            case "error busy": detail = "Идет синхронизация. Повтори после ее завершения."
+            case "error location": detail = "Открой Second Brain из папки Applications своего пользователя."
+            case "error network": detail = "Проверь подключение к GitHub. Для закрытого репозитория нужен доступ через GitHub CLI."
+            case "error changed": detail = "Релиз изменился. Проверь обновления еще раз."
+            default: detail = "Не удалось проверить или подготовить пакет. Текущая версия сохранена."
+            }
+            updateNotice("Обновление не выполнено", detail)
+        }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if let process = updater, process.isRunning {
+            updateNotice("Выполняется проверка обновления", "Дождись завершения операции перед выходом.")
+            return .terminateCancel
+        }
+        return .terminateNow
+    }
+
+    func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
+        let args = CommandLine.arguments
+        guard args.count == 3, args[1] == "--update-ticket",
+              args[2].range(of: "^[a-f0-9]{32}$", options: .regularExpression) != nil,
+              view.url?.host == "127.0.0.1", port != nil, view.url?.port == port else { return }
+        confirmStartup(args[2], attempts: 70)
+    }
+
+    private func confirmStartup(_ ticket: String, attempts: Int) {
+        guard attempts > 0, server?.isRunning == true, web.url?.host == "127.0.0.1", web.url?.port == port else { return }
+        web.evaluateJavaScript("!!document.querySelector('#root h1') && !document.querySelector('#root .su-error')") { value, _ in
+            if value as? Bool == true {
+                let file = self.support.appendingPathComponent("ready-" + ticket)
+                try? String(ProcessInfo.processInfo.processIdentifier).write(to: file, atomically: true, encoding: .utf8)
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    self.confirmStartup(ticket, attempts: attempts - 1)
+                }
+            }
+        }
+    }
+
     @objc func showBuildInfo() {
         let bundle = Bundle.main
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
@@ -95,6 +230,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         settings.target = self
         menu.items.first?.submenu?.insertItem(settings,at:0)
         menu.items.first?.submenu?.insertItem(accessMenu(), at: 1)
+        if let appMenu = menu.items.first?.submenu { configureUpdates(appMenu) }
         NSApp.mainMenu = menu
         briefing.start()
         window.title = "Second Brain"
